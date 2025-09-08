@@ -3,7 +3,7 @@ import React from "react";
 import { faUsers } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import AdminCard from "@/components/ui/AdminCard";
-import UsersTable from "@/components/users/UsersTable";
+import UsersTable from "@/components/users/UserTable";
 import UserStats from "@/components/users/UserStats";
 import UserCreateModal from "@/components/users/UserCreateModal";
 import { useUsersData } from "@/hooks/useUsersData";
@@ -58,7 +58,7 @@ const Users: React.FC = () => {
       />
 
       <UserStats
-        totalUsers={pagination?.totalUsers ?? 0}
+        totalUsers={pagination?.totalRecords ?? 0}
         activeUsers={0}
         inactiveUsers={0}
       />
@@ -96,7 +96,7 @@ const Users: React.FC = () => {
           <PaginationControls
             currentPage={pagination.currentPage}
             totalPages={pagination.totalPages}
-            totalRecords={pagination.totalUsers}
+            totalRecords={pagination.totalRecords}
             itemsPerPage={itemsPerPage}
             onPageChange={setCurrentPage}
             onItemsPerPageChange={setItemsPerPage}
@@ -110,6 +110,7 @@ const Users: React.FC = () => {
         onCancel={closeModal}
         onSave={handleSaveUser}
       />
+
       <ActionConfirmModal
         isOpen={isConfirmOpen}
         type="delete"
