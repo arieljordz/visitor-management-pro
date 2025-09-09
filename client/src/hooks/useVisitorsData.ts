@@ -1,58 +1,88 @@
 // hooks/useVisitorsData.ts
 import { useState, useCallback } from "react";
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import visitorsService from "@/services/visitors.service";
 import type { Visitor, VisitorsResponse } from "@/types/visitor.types";
+import { useDebouncedValue } from "./useDebouncedValue";
 
 export const useVisitorsData = () => {
   const queryClient = useQueryClient();
 
-  // 🔹 Pagination + search + sorting state
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(5);
-  const [searchTerm, setSearchTerm] = useState<string>("");
-
+  // ------------------------------
+  // Pagination / search / sorting
+  // ------------------------------
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(5);
+  const [searchTerm, setSearchTerm] = useState("");
   const [sortColumn, setSortColumn] = useState<keyof Visitor | "createdAt">(
     "createdAt"
   );
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
-  // 🔹 Fetch visitors with server-side pagination + sorting
-  const { data, isLoading, isError } = useQuery<VisitorsResponse>({
+  // Debounced search term
+  const debouncedSearchTerm = useDebouncedValue(searchTerm, 500);
+
+  const handleSort = useCallback(
+    (column: keyof Visitor | "createdAt") => {
+      setSortOrder((prev) =>
+        sortColumn === column ? (prev === "asc" ? "desc" : "asc") : "asc"
+      );
+      setSortColumn(column);
+    },
+    [sortColumn]
+  );
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  }, []);
+
+  // ------------------------------
+  // Fetch visitors
+  // ------------------------------
+  const { data, isLoading, isError } = useQuery<VisitorsResponse, Error>({
     queryKey: [
       "visitors",
       currentPage,
       itemsPerPage,
-      searchTerm,
+      debouncedSearchTerm,
       sortColumn,
       sortOrder,
     ],
-    queryFn: () =>
-      visitorsService.getAll(
+    queryFn: async () => {
+      const res = await visitorsService.getAll(
         currentPage,
         itemsPerPage,
-        searchTerm,
+        debouncedSearchTerm,
         sortColumn,
         sortOrder
-      ),
-    placeholderData: keepPreviousData,
+      );
+      return res;
+    },
+    placeholderData: () =>
+      queryClient.getQueryData([
+        "visitors",
+        currentPage - 1,
+        itemsPerPage,
+        debouncedSearchTerm,
+        sortColumn,
+        sortOrder,
+      ]) as VisitorsResponse,
   });
 
-  const visitors: Visitor[] = data?.data.visitors ?? [];
+  const visitors = data?.data.visitors ?? [];
   const pagination = data?.data.pagination;
 
-  // 🔹 Modal state
-  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  // ------------------------------
+  // Modal / editing state
+  // ------------------------------
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingVisitor, setEditingVisitor] = useState<Visitor | null>(null);
+
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
-  /** 🔹 Modal Handlers */
   const openCreateModal = useCallback(() => {
     setEditingVisitor(null);
     setIsModalOpen(true);
@@ -68,7 +98,9 @@ export const useVisitorsData = () => {
     setEditingVisitor(null);
   }, []);
 
-  /** 🔹 Save Handler */
+  // ------------------------------
+  // CRUD handlers
+  // ------------------------------
   const handleSaveVisitor = useCallback(
     async (formData: Partial<Visitor>) => {
       try {
@@ -79,19 +111,16 @@ export const useVisitorsData = () => {
           await visitorsService.createVisitor(formData);
           toast.success("Visitor created successfully.");
         }
-
-        // 🔄 Refresh list
         queryClient.invalidateQueries({ queryKey: ["visitors"] });
         closeModal();
-      } catch (err: any) {
-        console.error("❌ Error saving visitor:", err.message);
-        toast.error(err.message);
+      } catch (err: unknown) {
+        if (err instanceof Error) toast.error(err.message);
+        console.error("❌ Error saving visitor:", err);
       }
     },
     [editingVisitor, closeModal, queryClient]
   );
 
-  /** 🔹 Delete Handler */
   const requestDelete = useCallback((id: string) => {
     setConfirmDeleteId(id);
     setIsConfirmOpen(true);
@@ -103,58 +132,53 @@ export const useVisitorsData = () => {
       await visitorsService.deleteVisitor(confirmDeleteId);
       toast.success("Visitor deleted successfully.");
       queryClient.invalidateQueries({ queryKey: ["visitors"] });
-    } catch (err: any) {
-      console.error("❌ Error deleting visitor:", err.message);
+    } catch (err: unknown) {
+      console.error("❌ Error deleting visitor:", err);
       toast.error("Failed to delete visitor.");
     } finally {
-      setIsConfirmOpen(false);
       setConfirmDeleteId(null);
+      setIsConfirmOpen(false);
     }
   }, [confirmDeleteId, queryClient]);
 
-  /** 🔹 Sorting Handler */
-  const handleSort = useCallback(
-    (column: keyof Visitor | "createdAt") => {
-      setSortOrder((prev) =>
-        sortColumn === column ? (prev === "asc" ? "desc" : "asc") : "asc"
-      );
-      setSortColumn(column);
-    },
-    [sortColumn]
-  );
-
+  // ------------------------------
+  // Return values
+  // ------------------------------
   return {
     // Data
     visitors,
     pagination,
 
-    // State
-    searchTerm,
-    setSearchTerm,
+    // Loading / error
+    isLoading,
+    isError,
+
+    // Pagination / search / sort
     currentPage,
     setCurrentPage,
     itemsPerPage,
     setItemsPerPage,
+    searchTerm,
+    setSearchTerm,
+    handleSearchChange,
     sortColumn,
     sortOrder,
+    handleSort,
 
-    // Status
-    isLoading,
-    isError,
-
-    // Modal
+    // Modal / editing
     isModalOpen,
     editingVisitor,
     openCreateModal,
     openEditModal,
     closeModal,
 
-    // Handlers
-    handleSaveVisitor,
-    handleSort,
+    // Delete
     requestDelete,
     isConfirmOpen,
     setIsConfirmOpen,
     confirmDelete,
+
+    // CRUD
+    handleSaveVisitor,
   };
 };

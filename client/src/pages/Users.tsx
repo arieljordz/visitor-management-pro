@@ -8,6 +8,7 @@ import UserStats from "@/components/users/UserStats";
 import UserCreateModal from "@/components/users/UserCreateModal";
 import { useUsersData } from "@/hooks/useUsersData";
 import { Plus } from "lucide-react";
+import Spinner from "@/components/ui/Spinner";
 import PageHeader from "@/components/common/PageHeader";
 import SearchBar from "@/components/common/SearchBar";
 import PaginationControls from "@/components/common/PaginationControls";
@@ -15,39 +16,42 @@ import ActionConfirmModal from "@/components/ui/ActionConfirmModal";
 
 const Users: React.FC = () => {
   const {
+     // Data
     users,
     pagination,
 
-    // State
-    searchTerm,
-    setSearchTerm,
-    setCurrentPage,
-    itemsPerPage,
-    setItemsPerPage,
-    sortColumn,
-    sortOrder,
-
-    // Status
+    // Loading / error
     isLoading,
     isError,
 
-    // Modal
+    // Pagination / search / sort
+    setCurrentPage,
+    itemsPerPage,
+    setItemsPerPage,
+    searchTerm,
+    setSearchTerm,
+    sortColumn,
+    sortOrder,
+    handleSort,
+
+    // Modal / editing
     isModalOpen,
     editingUser,
     openCreateModal,
     openEditModal,
     closeModal,
 
-    // Handlers
-    handleSaveUser,
-    handleSort,
+    // Delete
     requestDelete,
     isConfirmOpen,
     setIsConfirmOpen,
     confirmDelete,
+
+    // CRUD
+    handleSaveUser,
   } = useUsersData();
 
-  if (isLoading) return <p>Loading users...</p>;
+  if (isLoading) return  <Spinner fullscreen message="Loading..." />;
   if (isError) return <p>Failed to load users.</p>;
 
   return (
