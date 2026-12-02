@@ -28,7 +28,8 @@ Production: the web app on **Vercel** (`client/`), the API on **Render** (`serve
    - Deploy, then check that `https://visitor-management-pro.onrender.com/api/health` returns `{"ok":true}`.
 4. **Vercel:** import the repo with root directory `client` (framework Vite). Do **not** set `VITE_API_BASE_URL`: production builds call the same origin. If the Render address ever changes, update `client/vercel.json`.
 5. **First admin:** from `server/` on your machine, with `server/.env` temporarily holding the production `MONGODB_URI`, `APP_URL` and Resend settings, run `npm run create-admin`. It asks for the admin's email and name (and the site's name and time zone if none exists) and emails an invite. It refuses once an active admin exists. Put your local values back afterwards.
-6. **Smoke test** on the Vercel address: sign in · reload (stays signed in) · invite a user · pre-register a visitor (invitation email with QR) · check in at the front desk · print the badge · check out · export the CSV from Reports.
+6. **Sample data (optional):** `npm run sample-data` adds sample hosts, visitors, appointments and visits to the site, without deleting anything or sending email; sample hosts have no password, so nobody can sign in as them. `npm run sample-data -- --remove` deletes exactly that data again. Never use `npm run seed` on production: it wipes the database and creates logins with a published password.
+7. **Smoke test** on the Vercel address: sign in · reload (stays signed in) · invite a user · pre-register a visitor (invitation email with QR) · check in at the front desk · print the badge · check out · export the CSV from Reports.
 
 ## Documentation
 - [Product requirements](docs/PRD.md)
