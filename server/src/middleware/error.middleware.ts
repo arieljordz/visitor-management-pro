@@ -168,7 +168,7 @@ const notFound = (req: Request, res: Response, next: NextFunction): void => {
 
 // Async Error Handler Wrapper
 const asyncHandler =
-  (fn: Function) =>
+  (fn: (req: Request, res: Response, next: NextFunction) => unknown) =>
   (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };

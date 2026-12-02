@@ -35,7 +35,7 @@ const visitorSchema = new Schema<IVisitorDocument>(
       required: [true, "Email is required"],
       lowercase: true,
       match: [
-        /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,})+$/,
+        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/,
         "Please enter a valid email",
       ],
     },
