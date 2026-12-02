@@ -7,7 +7,6 @@ import AppointmentsTable from "@/components/appointments/AppointmentTable";
 import AppointmentStats from "@/components/appointments/AppointmentStats";
 import AppointmentCreateModal from "@/components/appointments/AppointmentCreateModal";
 import { useAppointmentsData } from "@/hooks/useAppointmentsData";
-import { useVisitorsData } from "@/hooks/useVisitorsData";
 import { Plus } from "lucide-react";
 import Spinner from "@/components/ui/LoadingSpinner";
 import PageHeader from "@/components/common/PageHeader";
@@ -51,7 +50,6 @@ const Appointments: React.FC = () => {
     // CRUD
     handleSaveAppointment,
   } = useAppointmentsData();
-  const { visitors } = useVisitorsData();
 
   if (isLoading) return <Spinner fullscreen message="Loading..." />;
   if (isError) return <p>Failed to load appointments.</p>;
@@ -64,7 +62,7 @@ const Appointments: React.FC = () => {
       />
 
       <AppointmentStats
-        totalAppointments={pagination?.totalRecords ?? 0}
+        totalAppointments={pagination?.total ?? 0}
         activeAppointments={0}
         inactiveAppointments={0}
       />
@@ -100,9 +98,9 @@ const Appointments: React.FC = () => {
         {/* ✅ Pagination */}
         {pagination && pagination.totalPages > 1 && (
           <PaginationControls
-            currentPage={pagination.currentPage}
+            currentPage={pagination.page}
             totalPages={pagination.totalPages}
-            totalRecords={pagination.totalRecords}
+            totalRecords={pagination.total}
             itemsPerPage={itemsPerPage}
             onPageChange={setCurrentPage}
             onItemsPerPageChange={setItemsPerPage}
@@ -113,7 +111,6 @@ const Appointments: React.FC = () => {
       <AppointmentCreateModal
         isOpen={isModalOpen}
         editingAppointment={editingAppointment}
-        visitors={visitors}
         onCancel={closeModal}
         onSave={handleSaveAppointment}
       />
