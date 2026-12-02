@@ -39,16 +39,15 @@ Two independent apps, no workspaces:
 | Path | Roles |
 |---|---|
 | `/login`, `/forgot-password`, `/reset-password/:token`, `/accept-invite/:token` | public |
-| `/dashboard` | all |
+| `/dashboard` (today's counts and lists; hosts see their own visitors) | all |
 | `/front-desk` (search/scan, check-in, walk-in) | admin, receptionist |
 | `/on-site` | admin, receptionist |
 | `/visits/:id/badge` (print view; `?print=1` prints once the QR loads, then returns to `/front-desk`) | admin, receptionist |
 | `/appointments` | all (hosts see their own) |
 | `/visitors` | admin, receptionist |
-| `/reports` | admin, receptionist |
+| `/reports` (visit history, filters, CSV export) | admin, receptionist |
 | `/users` | admin |
 | `/settings` | all (site section admin only) |
-| `/analytics` | admin (template page; removed in Phase 6) |
 
 The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRoute roles=…` and the sidebar both read it. A signed-in user without the role sees a 403 page instead of a redirect.
 
@@ -63,7 +62,7 @@ The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRou
 - Schemas live in `src/schemas/*.schemas.ts`; `validate()` replaces `req.body/query/params` with the parsed values, so unknown body fields are stripped (this is how `PUT /appointments/:id` is whitelisted).
 - Config: `src/config/env.ts` parses and validates `process.env` with zod at startup and fails fast.
 - Logging: `src/utils/logger.ts` (pino or console wrapper); no `console.log` of env or tokens.
-- Jobs: `node-cron` in-process, started from `server.ts` (not in tests).
+- Jobs: `node-cron` in-process, started from `server.ts` (not in tests). `src/jobs/nightly.ts` runs hourly at :05 and once at startup; for each site, in its own time zone, it checks out visits still `checked_in` from an earlier day (`checkOutAt` = the local midnight ending their check-in day, `checkedOutBy = null`, `autoCheckedOut = true`) and turns visits still `expected` from an earlier day into `no_show`. Hourly rather than at one fixed hour, so every zone's day closes within the hour after its midnight and a missed run is caught up; running it again changes nothing. `runNightly(now)` takes the clock as a parameter for tests.
 - Health: `GET /api/health` → `{ ok: true }`.
 - Tests: Vitest + Supertest + `mongodb-memory-server`.
 
@@ -143,14 +142,14 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 | `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` · `GET /visitors/stats` | admin, receptionist | `?search=`; only `firstname` and `lastname` are required; stats are `totalVisitors`, `totalCompanies`, `newThisWeek` |
 | `GET/POST /appointments` · `GET/PUT /appointments/:id` | all (scoped) | Hosts see and create their own only. List filters: `?status=`, `?hostId=`. Create takes either `{visitorId}` or `{visitor: {firstname, lastname, email?, phone?, company?, …}}` (find-or-create, see above), plus `hostId?`, `purpose` and `scheduledAt` (ISO date-time, UTC). `PUT` accepts only `visitorId`, `hostId`, `purpose`, `scheduledAt`. `GET /appointments/stats` is admin/receptionist; `DELETE` is admin-only |
 | `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | Receptionists get `403`; another host gets `404`. `/decline` takes an optional `{reason}` (max 300). An invalid transition is a `409` with `errors[0].field = "status"` |
-| `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
+| `GET /visits` | admin, receptionist; host (own) | Visit history for `/reports`. Filters: `from`, `to` (site-local `YYYY-MM-DD`, inclusive; `400` if `from > to`), `hostId` (ignored for hosts, who always get their own), `status`, `q` (visitor name, email, phone or company, host name, purpose). A visit's date is `checkInAt ?? expectedAt ?? createdAt`. Sort: `date` (default), `visitor`, `company`, `host`, `status`, `checkInAt`, `checkOutAt`. Paginated; visitor and host filled in; no `qrToken` |
 | `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | On site: everyone `checked_in`, newest first. Expected today: `expected` visits in the site's day, earliest first. Both return visits with the visitor and host filled in |
 | `POST /visits/lookup` | admin, receptionist | Body `{q}` (1–200 chars). It is a `POST`, not `GET ?q=`, so tokens and names stay out of URLs and access logs. Returns `{match: "token" \| "search", visits, visitors}` (see Front desk above) |
 | `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | Follows the transitions; stamps `checkInAt/checkedInBy` or `checkOutAt/checkedOutBy`. An invalid move, or a second simultaneous one, is a `409` |
 | `POST /visits/walk-in` | admin, receptionist | Body: `{visitorId}` or `{visitor: {…}}`, plus `hostId` and `purpose`. Returns `201`. `409` if the visitor is already on site |
 | `GET /visits/:id/badge` | admin, receptionist | `{visitorName, company, hostName, purpose, date, siteName, timezone, labelSize, qr, status, type, visitId}`. `409` unless the visit is expected or checked in |
-| `GET /visits/export.csv` | admin, receptionist | same filters as `GET /visits` |
-| `GET /dashboard/summary` | all (scoped for hosts) | |
+| `GET /visits/export.csv` | admin, receptionist | Same filters and sort as `GET /visits`, no paging (up to 50,000 rows; `X-Truncated: true` beyond). Columns: Date, Visitor, Company, Email, Phone, Host, Purpose, Type, Status, Expected, Checked in, Checked out, Minutes on site, Auto check-out. For Excel: UTF-8 with a BOM, CRLF line ends, RFC 4180 quoting, times as `YYYY-MM-DD HH:mm` in the site's zone, and a leading `'` on any cell starting with `= + - @` (so a phone like `+63…` shows as `'+63…`; this blocks formula injection). `Content-Disposition: attachment; filename="visits-<from>-to-<to>.csv"` (dates only) and `X-Row-Count`; CORS exposes both. The client fetches it with the Bearer token (`api.download`) and saves the Blob |
+| `GET /dashboard/summary` | all (scoped for hosts) | `{scope: "site" | "host", timezone, counts: {onSiteNow, expectedToday, checkedInToday, noShowsThisWeek, pendingApprovals}, expectedToday, recentCheckIns}`. Days and the Monday-start week are the site's; "expected today" counts visits still `expected`; the two lists hold up to 10 visits each (soonest expected first, newest check-in first). Hosts get only their own visitors and requests |
 | `GET/PATCH /sites/:id` | admin (GET: all) | non-admins can read only their own site; PATCH takes `name`, `address`, `timezone` (IANA, validated), `badgeLabelSize` |
 
 ## 7. Email
