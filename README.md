@@ -15,6 +15,21 @@ Pre-registration, front-desk check-in/out, host arrival notifications, printable
 3. In `server/`: `npm install`, then `npm run seed`, then `npm run dev`
 4. In `client/`: `npm install`, then `npm run dev`, and open http://localhost:8080
 
+## Deploy
+
+Production: the web app on **Vercel** (`client/`), the API on **Render** (`server/`, https://visitor-management-pro.onrender.com), data on **MongoDB Atlas**, email through **Resend**. The browser only talks to the Vercel address; `client/vercel.json` forwards `/api/*` to Render, so the refresh cookie is first-party.
+
+1. **Atlas:** back up the cluster. If it holds data from before Phase 3, run the site migration once from your machine with `MONGODB_URI` pointing at it: `npm run migrate:sites -- --yes --timezone=Asia/Manila` (in `server/`).
+2. **Resend:** verify the sending domain, then create an API key.
+3. **Render** (existing web service), Settings:
+   - Root directory `server` · Build `npm ci --include=dev && npm run build` (TypeScript is a dev dependency) · Start `npm start` · Health check path `/api/health` · Auto-deploy on for `main`.
+   - An always-on instance type. A free instance sleeps when idle, which pauses the hourly end-of-day job.
+   - Environment: `NODE_ENV=production` (the API refuses to start on Render without it), `TRUST_PROXY=2`, `MONGODB_URI`, `CLIENT_URLS` and `APP_URL` (both the Vercel address, e.g. `https://<project>.vercel.app`), `JWT_SECRET` and `JWT_REFRESH_SECRET` (new random values, 32+ characters), `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM` (an address on the verified domain). Optional: `NODE_VERSION=22`.
+   - Deploy, then check that `https://visitor-management-pro.onrender.com/api/health` returns `{"ok":true}`.
+4. **Vercel:** import the repo with root directory `client` (framework Vite). Do **not** set `VITE_API_BASE_URL`: production builds call the same origin. If the Render address ever changes, update `client/vercel.json`.
+5. **First admin:** from `server/` on your machine, with `server/.env` temporarily holding the production `MONGODB_URI`, `APP_URL` and Resend settings, run `npm run create-admin`. It asks for the admin's email and name (and the site's name and time zone if none exists) and emails an invite. It refuses once an active admin exists. Put your local values back afterwards.
+6. **Smoke test** on the Vercel address: sign in · reload (stays signed in) · invite a user · pre-register a visitor (invitation email with QR) · check in at the front desk · print the badge · check out · export the CSV from Reports.
+
 ## Documentation
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
