@@ -1,22 +1,42 @@
 // routes/visit.routes.ts
-// Front desk: reception and admins only. (GET /visits for reports arrives in Phase 6.)
+// Front desk (reception and admins) and the visit history behind /reports.
 import express from "express";
-import { badge, checkIn, checkOut, expectedToday, lookup, onSite, walkIn } from "../controllers/visit.controller";
+import {
+  badge,
+  checkIn,
+  checkOut,
+  expectedToday,
+  exportVisits,
+  listVisits,
+  lookup,
+  onSite,
+  walkIn,
+} from "../controllers/visit.controller";
 import { protect, restrictTo } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
-import { lookupSchema, visitIdSchema, walkInSchema } from "../schemas/visit.schemas";
+import {
+  exportVisitsSchema,
+  listVisitsSchema,
+  lookupSchema,
+  visitIdSchema,
+  walkInSchema,
+} from "../schemas/visit.schemas";
 
 const router = express.Router();
+const desk = restrictTo("admin", "receptionist");
 
 router.use(protect);
-router.use(restrictTo("admin", "receptionist"));
 
-router.post("/lookup", validate(lookupSchema), lookup);
-router.get("/on-site", onSite);
-router.get("/expected-today", expectedToday);
-router.post("/walk-in", validate(walkInSchema), walkIn);
-router.post("/:id/check-in", validate(visitIdSchema), checkIn);
-router.post("/:id/check-out", validate(visitIdSchema), checkOut);
-router.get("/:id/badge", validate(visitIdSchema), badge);
+// Hosts may list their own visits; the service forces hostId to theirs.
+router.get("/", restrictTo("admin", "receptionist", "host"), validate(listVisitsSchema), listVisits);
+router.get("/export.csv", desk, validate(exportVisitsSchema), exportVisits);
+
+router.post("/lookup", desk, validate(lookupSchema), lookup);
+router.get("/on-site", desk, onSite);
+router.get("/expected-today", desk, expectedToday);
+router.post("/walk-in", desk, validate(walkInSchema), walkIn);
+router.post("/:id/check-in", desk, validate(visitIdSchema), checkIn);
+router.post("/:id/check-out", desk, validate(visitIdSchema), checkOut);
+router.get("/:id/badge", desk, validate(visitIdSchema), badge);
 
 export default router;

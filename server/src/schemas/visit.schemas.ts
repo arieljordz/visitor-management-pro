@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { idParams, objectId } from "../utils/validators";
+import { idParams, listQuery, objectId } from "../utils/validators";
+import { VISIT_STATUSES } from "../utils/transitions";
 import { newVisitorBody } from "./visitor.schemas";
 
 export const visitIdSchema = { params: idParams };
@@ -23,4 +24,36 @@ export const walkInSchema = {
       message: "Choose a visitor or enter a new one",
       path: ["visitorId"],
     }),
+};
+
+// ---------------------------------------------------------------- reports
+
+export const visitSortColumns = ["date", "visitor", "company", "host", "status", "checkInAt", "checkOutAt"] as const;
+export type VisitSortColumn = (typeof visitSortColumns)[number];
+
+/** A site-local calendar date, "2026-12-03". */
+const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine((v) => !Number.isNaN(Date.parse(v)), "Not a real date");
+
+const visitFilters = {
+  from: localDate.optional(),
+  to: localDate.optional(),
+  hostId: objectId.optional(),
+  status: z.enum(VISIT_STATUSES).optional(),
+};
+const fromBeforeTo = (q: { from?: string; to?: string }) => !q.from || !q.to || q.from <= q.to;
+const fromBeforeToIssue = { message: "The start date is after the end date", path: ["to"] };
+
+export const listVisitsSchema = {
+  query: listQuery([...visitSortColumns]).extend(visitFilters).refine(fromBeforeTo, fromBeforeToIssue),
+};
+
+/** The export takes the list's filters and sort, without paging. */
+export const exportVisitsSchema = {
+  query: listQuery([...visitSortColumns])
+    .omit({ page: true, limit: true })
+    .extend(visitFilters)
+    .refine(fromBeforeTo, fromBeforeToIssue),
 };
