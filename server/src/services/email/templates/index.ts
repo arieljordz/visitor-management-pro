@@ -169,3 +169,34 @@ ${p.reason ? `<p><strong>Reason:</strong> ${escapeHtml(p.reason)}</p>` : ""}
 <p>The visitor has not been notified by the system; let them know if needed.</p>`,
   ),
 });
+
+// ---------------------------------------------------------------- front desk
+
+/** To the host: their visitor has checked in at reception. */
+export const hostArrivalEmail = (p: {
+  to: string;
+  hostName: string;
+  visitorName: string;
+  company?: string;
+  purpose: string;
+  siteName: string;
+  at: string;
+  walkIn: boolean;
+}): EmailMessage => ({
+  to: p.to,
+  subject: `${p.visitorName} has arrived`,
+  text: [
+    `Hi ${p.hostName},`,
+    "",
+    `${p.visitorName}${p.company ? ` (${p.company})` : ""} checked in at ${p.siteName} reception${p.walkIn ? " as a walk-in" : ""}.`,
+    "",
+    `Purpose: ${p.purpose}`,
+    `Checked in: ${p.at}`,
+  ].join("\n"),
+  html: layout(
+    "Your visitor has arrived",
+    `<p>Hi ${escapeHtml(p.hostName)},</p>
+<p><strong>${escapeHtml(p.visitorName)}</strong> checked in at ${escapeHtml(p.siteName)} reception${p.walkIn ? " as a walk-in" : ""}.</p>
+<table style="border-collapse:collapse;margin:12px 0">${row("Company", p.company)}${row("Purpose", p.purpose)}${row("Checked in", p.at)}</table>`,
+  ),
+});
