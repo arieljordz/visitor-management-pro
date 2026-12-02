@@ -1,4 +1,6 @@
 // services/visitor.service.ts
+// Visitors belong to a site; every query is limited to the viewer's site.
+import { Types } from "mongoose";
 import Visitor, { IVisitorDocument } from "../models/Visitor.model";
 import { AppError } from "../middleware/error.middleware";
 import { buildPageMeta, escapeRegex } from "../utils/helpers";
@@ -8,11 +10,13 @@ export type VisitorInput = {
   firstname: string;
   middlename?: string;
   lastname: string;
-  email: string;
-  phone: string;
-  address: string;
+  email?: string;
+  phone?: string;
+  address?: string;
   company?: string;
 };
+
+const notFound = () => new AppError("Visitor not found", 404);
 
 const searchFilter = (term?: string) => {
   if (!term) return {};
@@ -22,12 +26,13 @@ const searchFilter = (term?: string) => {
   };
 };
 
-export const listVisitors = async (q: ListQuery) => {
-  const filter = searchFilter(q.search ?? q.q);
+const inSite = (siteId: string) => ({ siteId: new Types.ObjectId(siteId) });
+
+export const listVisitors = async (q: ListQuery, siteId: string) => {
+  const filter = { ...inSite(siteId), ...searchFilter(q.search ?? q.q) };
   const [total, docs] = await Promise.all([
     Visitor.countDocuments(filter),
     Visitor.find(filter)
-      .populate("hostId", "name email role")
       .sort({ [q.sortColumn]: q.sortOrder === "asc" ? 1 : -1, _id: 1 })
       .skip((q.page - 1) * q.limit)
       .limit(q.limit),
@@ -35,55 +40,88 @@ export const listVisitors = async (q: ListQuery) => {
   return { items: docs.map((d) => d.toJSON()), meta: buildPageMeta(q.page, q.limit, total) };
 };
 
-export const getVisitor = async (id: string): Promise<IVisitorDocument> => {
-  const visitor = await Visitor.findById(id).populate("hostId", "name email role");
-  if (!visitor) throw new AppError("Visitor not found", 404);
+export const getVisitor = async (id: string, siteId: string): Promise<IVisitorDocument> => {
+  const visitor = await Visitor.findOne({ _id: id, ...inSite(siteId) });
+  if (!visitor) throw notFound();
   return visitor;
 };
 
-const assertEmailFree = async (email: string, exceptId?: string) => {
-  const existing = await Visitor.findOne({ email, ...(exceptId ? { _id: { $ne: exceptId } } : {}) });
-  if (existing) throw new AppError("Email already in use", 409, [{ field: "email", message: "Already in use" }]);
-};
+export const createVisitor = async (input: VisitorInput, siteId: string) => Visitor.create({ ...input, siteId });
 
-export const createVisitor = async (input: VisitorInput, hostId: string) => {
-  // Email uniqueness is dropped in Phase 3 (find-or-create by email, then phone).
-  await assertEmailFree(input.email);
-  return Visitor.create({ ...input, hostId });
-};
-
-export const updateVisitor = async (id: string, input: Partial<VisitorInput>) => {
-  if (input.email) await assertEmailFree(input.email, id);
-  const visitor = await Visitor.findById(id);
-  if (!visitor) throw new AppError("Visitor not found", 404);
+export const updateVisitor = async (id: string, input: Partial<VisitorInput>, siteId: string) => {
+  const visitor = await getVisitor(id, siteId);
   visitor.set(input);
   await visitor.save(); // save (not findByIdAndUpdate) so the fullname pre-save hook runs
-  return visitor.populate("hostId", "name email role");
+  return visitor;
 };
 
-export const deleteVisitor = async (id: string) => {
-  const visitor = await Visitor.findByIdAndDelete(id);
-  if (!visitor) throw new AppError("Visitor not found", 404);
+export const deleteVisitor = async (id: string, siteId: string) => {
+  const visitor = await Visitor.findOneAndDelete({ _id: id, ...inSite(siteId) });
+  if (!visitor) throw notFound();
 };
 
-export const visitorStats = async () => {
+/** Digits only, so "+63 917-000 0001" and "639170000001" match. */
+export const normalizePhone = (phone?: string) => (phone ?? "").replace(/\D/g, "");
+
+/**
+ * Returns an existing visitor at the site that matches by email, then by phone;
+ * otherwise creates one. A match only fills in fields the record is missing, so
+ * a typo at the front desk never overwrites stored details. Used by
+ * pre-registration (Phase 4) and walk-ins (Phase 5).
+ */
+export const findOrCreateVisitor = async (
+  input: VisitorInput,
+  siteId: string,
+): Promise<{ visitor: IVisitorDocument; created: boolean }> => {
+  const site = inSite(siteId);
+  let match: IVisitorDocument | null = null;
+
+  if (input.email) {
+    match = await Visitor.findOne({ ...site, email: input.email.trim().toLowerCase() }).sort({ createdAt: 1 });
+  }
+  const digits = normalizePhone(input.phone);
+  if (!match && digits.length >= 7) {
+    // Phones are stored as typed; compare on digits. Narrow by the last 7 digits first.
+    const candidates = await Visitor.find({
+      ...site,
+      phone: { $regex: digits.slice(-7).split("").join("\\D*") + "$" },
+    }).sort({ createdAt: 1 });
+    match = candidates.find((v) => normalizePhone(v.phone) === digits) ?? null;
+  }
+
+  if (!match) return { visitor: await Visitor.create({ ...input, siteId }), created: true };
+
+  const missing = (Object.keys(input) as (keyof VisitorInput)[]).filter((k) => input[k] && !match![k]);
+  if (missing.length) {
+    missing.forEach((k) => match!.set(k, input[k]));
+    await match.save();
+  }
+  return { visitor: match, created: false };
+};
+
+export const visitorStats = async (siteId: string) => {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [overview] = await Visitor.aggregate([
+    { $match: inSite(siteId) },
     {
       $group: {
         _id: null,
         totalVisitors: { $sum: 1 },
         companies: { $addToSet: "$company" },
-        hosts: { $addToSet: "$hostId" },
+        newThisWeek: { $sum: { $cond: [{ $gte: ["$createdAt", weekAgo] }, 1, 0] } },
       },
     },
     {
       $project: {
         _id: 0,
         totalVisitors: 1,
-        totalCompanies: { $size: "$companies" },
-        totalHosts: { $size: "$hosts" },
+        newThisWeek: 1,
+        // $addToSet keeps null/"" for visitors without a company; don't count them.
+        totalCompanies: {
+          $size: { $filter: { input: "$companies", cond: { $and: [{ $ne: ["$$this", null] }, { $ne: ["$$this", ""] }] } } },
+        },
       },
     },
   ]);
-  return { overview: overview ?? { totalVisitors: 0, totalCompanies: 0, totalHosts: 0 } };
+  return { overview: overview ?? { totalVisitors: 0, totalCompanies: 0, newThisWeek: 0 } };
 };

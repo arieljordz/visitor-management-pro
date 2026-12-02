@@ -1,10 +1,11 @@
 // models/Visitor.model.ts
+// A person who visits. Email is optional and not unique (the same person may be
+// recorded twice, and walk-ins often give no email); see findOrCreateVisitor.
 import mongoose, { Document, Schema } from "mongoose";
 import { IVisitor } from "../types/visitor.types";
 
-// Extend IVisitor with Mongoose `Document`
-export interface IVisitorDocument extends Omit<IVisitor, "id" | "hostId">, Document {
-  hostId: mongoose.Types.ObjectId; // actual DB reference
+export interface IVisitorDocument extends Omit<IVisitor, "id" | "siteId">, Document {
+  siteId: mongoose.Types.ObjectId;
 }
 
 const visitorSchema = new Schema<IVisitorDocument>(
@@ -32,62 +33,55 @@ const visitorSchema = new Schema<IVisitorDocument>(
     },
     email: {
       type: String,
-      required: [true, "Email is required"],
+      trim: true,
       lowercase: true,
-      match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/,
-        "Please enter a valid email",
-      ],
+      match: [/^\w+([.+-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,})+$/, "Please enter a valid email"],
     },
     phone: {
       type: String,
-      required: [true, "Phone number is required"],
       trim: true,
       maxlength: [20, "Phone number cannot exceed 20 characters"],
     },
     address: {
       type: String,
-      required: [true, "Address is required"],
       trim: true,
+      maxlength: [200, "Address cannot exceed 200 characters"],
     },
     company: {
       type: String,
       trim: true,
+      maxlength: [100, "Company cannot exceed 100 characters"],
     },
-    hostId: {
+    siteId: {
       type: Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "Host is required"],
+      ref: "Site",
+      required: [true, "Site is required"],
     },
   },
   {
     timestamps: true,
     toJSON: {
-      transform: function (doc, ret: any) {
-        ret.id = ret._id.toString();
+      transform(_doc, ret: Record<string, unknown>) {
+        ret.id = String(ret._id);
         delete ret._id;
         delete ret.__v;
         return ret;
       },
     },
-  }
+  },
 );
 
 // Pre-save hook to auto-generate fullname
 visitorSchema.pre<IVisitorDocument>("save", function (next) {
-  const middleInitial = this.middlename
-    ? `${this.middlename.charAt(0).toUpperCase()}.`
-    : "";
-
-  this.fullname = [this.firstname, middleInitial, this.lastname]
-    .filter(Boolean)
-    .join(" ");
-
+  const middleInitial = this.middlename ? `${this.middlename.charAt(0).toUpperCase()}.` : "";
+  this.fullname = [this.firstname, middleInitial, this.lastname].filter(Boolean).join(" ");
   next();
 });
 
 // Indexes
-visitorSchema.index({ email: 1 });
-visitorSchema.index({ createdAt: -1 });
+visitorSchema.index({ siteId: 1, email: 1 });
+visitorSchema.index({ siteId: 1, phone: 1 });
+visitorSchema.index({ siteId: 1, createdAt: -1 });
+visitorSchema.index({ fullname: "text", email: "text", company: "text" });
 
 export default mongoose.model<IVisitorDocument>("Visitor", visitorSchema);

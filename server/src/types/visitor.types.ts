@@ -1,6 +1,4 @@
 //types/visitor.types.ts
-import { Types } from "mongoose";
-import { IUser } from "./user.types";
 
 // Pure domain type (DTO-safe, no Mongoose `Document`)
 export interface IVisitor {
@@ -9,11 +7,11 @@ export interface IVisitor {
   middlename?: string;
   lastname: string;
   fullname?: string;
-  email: string;
-  phone: string;
-  address: string;
+  email?: string;
+  phone?: string;
+  address?: string;
   company?: string;
-  hostId: string | IUser; // can be ObjectId string or populated IUser
+  siteId: string;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -12,7 +12,8 @@
     "prebuild": "npm run clean",
     "lint": "eslint .",
     "test": "vitest run",
-    "seed": "ts-node src/scripts/seed.ts"
+    "seed": "ts-node src/scripts/seed.ts",
+    "migrate:sites": "ts-node src/scripts/migrate-sites.ts"
   },
   "keywords": [],
   "author": "",
