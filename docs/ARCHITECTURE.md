@@ -48,6 +48,9 @@ Two independent apps, no workspaces:
 | `/reports` | admin, receptionist |
 | `/users` | admin |
 | `/settings` | all (site section admin only) |
+| `/analytics` | admin (template page; removed in Phase 6) |
+
+The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRoute roles=…` and the sidebar both read it. A signed-in user without the role sees a 403 page instead of a redirect.
 
 ## 3. Backend (`server/`)
 
@@ -73,11 +76,14 @@ Two independent apps, no workspaces:
 
 - **Access token:** JWT (15 min), returned in the JSON body, kept **in memory** on the client (not localStorage), sent as `Authorization: Bearer`.
 - **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the browser sees a single origin (the Vercel rewrite, see §7). On app load the client calls `/api/auth/refresh` to restore the session.
-- Refresh rotation: store a `tokenVersion` on User; bump it on logout-all or password change to revoke.
+- Revocation: access and refresh JWTs carry `tv` (the user's `tokenVersion`). It is bumped on password change, password reset and invite acceptance, which signs out every other session; `PATCH /users/me/password` returns a fresh access token and cookie for the current one.
 - **Invite / reset tokens:** random 32 bytes, stored **hashed** (sha256) with an expiry and `usedAt`, in a `UserToken` collection.
-- Middleware: `protect` (valid JWT plus `isActive`), `restrictTo(...roles)`.
-- Remove the `isEmailVerified` login gate; accepting an invite sets it.
-- Remove public `POST /auth/register` and the hardcoded default password in `POST /users`.
+- Middleware: `protect` (valid JWT, matching `tv`, `isActive`), `restrictTo(...roles)`. Deactivating a user blocks them on their next request.
+- No self-registration: accounts come from an admin invite. There is no `isEmailVerified` login gate; accepting an invite sets it. An invited user has no password until they accept (`invitePending` in admin user lists).
+- Invite links live 72 h, reset links 1 h; issuing a new one deletes the older unused ones.
+- Passwords: 8–128 characters with an uppercase letter, a lowercase letter and a digit (server `strongPassword`, client `lib/validation.ts`).
+- Rate limits: 300 requests / 15 min per IP on `/api/auth/*`; 10 / 15 min on login, forgot, reset and accept-invite.
+- Guards: an admin cannot change their own role or deactivate themselves, and the last active admin cannot be demoted or deactivated.
 
 ## 5. Data model (Mongoose)
 
@@ -114,9 +120,9 @@ Visit: expected → checked_in → checked_out
 | `POST /auth/forgot-password` · `POST /auth/reset-password` | public | always 200 on forgot |
 | `GET /auth/invite/:token` · `POST /auth/accept-invite` | public | validate token, then set password |
 | `GET/PATCH /users/me` · `PATCH /users/me/password` | auth | |
-| `GET /users` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (host picker) |
+| `GET /users` · `GET /users/stats` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (active hosts, id/name/email only). Users are deactivated, never deleted: there is no `PUT` or `DELETE /users/:id` |
 | `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` | admin, receptionist | `?q=` search |
-| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only |
+| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only. Today the update is still `PUT`, `GET /appointments/stats` is admin/receptionist and `DELETE` is admin-only; the client hides "Add appointment" from hosts until Phase 4 lets them enter a visitor inline |
 | `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | |
 | `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
 | `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | |
@@ -134,7 +140,7 @@ Visit: expected → checked_in → checked_out
 - `ConsoleEmailProvider` (dev and tests: logs the message and links),
 - `ResendEmailProvider` (production).
 
-Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request.
+Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. The console provider masks the recipient address. Until Phase 4 adds `ResendEmailProvider`, `EMAIL_PROVIDER=resend` falls back to the console provider with a warning.
 
 QR images are generated server-side with `qrcode`, encoding only `qrToken`.
 

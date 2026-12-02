@@ -50,18 +50,26 @@ Legend: `[ ]` todo · `[x]` done
 - Lint: the server has 0 errors; the client is down from 45 to 28 errors, all `any` in files Phase 1 did not otherwise change (tables, `useSearch`, `Sidebar`).
 
 ## Phase 2 — Roles, auth and invites
-- [ ] User model: roles `admin|receptionist|host`, `isActive`, `tokenVersion`, `siteId` (nullable until Phase 3), `lastLoginAt`; `UserToken` model
-- [ ] Remove public register and the hardcoded default password; remove the `isEmailVerified` login gate; block inactive users in `protect`
-- [ ] Access token held in memory on the client; refresh cookie `httpOnly, secure(prod), sameSite=lax, path=/api/auth`; restore the session on load
-- [ ] Email provider interface plus `ConsoleEmailProvider`
-- [ ] Invite flow: `POST /users/invite`, `resend-invite`, `GET /auth/invite/:token`, `POST /auth/accept-invite`, and an `/accept-invite/:token` page
-- [ ] Forgot/reset password endpoints and pages; a password change bumps `tokenVersion`
-- [ ] Rate-limit `/api/auth/*`
-- [ ] Role-aware routing and sidebar on the client (ARCHITECTURE §2 table); wire up the Settings → Profile and Security cards
-- [ ] `npm run seed`: 1 admin, 1 receptionist, 2 hosts (credentials in `server/.env.example` comments for local use only)
-- [ ] Tests: invite accept, reset, an inactive user is blocked, role restrictions
+- [x] User model: roles `admin|receptionist|host`, `isActive`, `tokenVersion`, `siteId` (nullable until Phase 3), `lastLoginAt`; `UserToken` model
+- [x] Remove public register and the hardcoded default password; remove the `isEmailVerified` login gate; block inactive users in `protect`
+- [x] Access token held in memory on the client; refresh cookie `httpOnly, secure(prod), sameSite=lax, path=/api/auth`; restore the session on load
+- [x] Email provider interface plus `ConsoleEmailProvider`
+- [x] Invite flow: `POST /users/invite`, `resend-invite`, `GET /auth/invite/:token`, `POST /auth/accept-invite`, and an `/accept-invite/:token` page
+- [x] Forgot/reset password endpoints and pages; a password change bumps `tokenVersion`
+- [x] Rate-limit `/api/auth/*`
+- [x] Role-aware routing and sidebar on the client (ARCHITECTURE §2 table); wire up the Settings → Profile and Security cards
+- [x] `npm run seed`: 1 admin, 1 receptionist, 2 hosts (credentials in `server/.env.example` comments for local use only)
+- [x] Tests: invite accept, reset, an inactive user is blocked, role restrictions
 
 **Acceptance:** an admin can invite a host, who sets a password from the console-logged link and logs in · forgot-password works end to end · a receptionist cannot reach `/users`.
+
+**Notes (Phase 2, 2026-12-03):**
+- Verified in the browser against a throwaway in-memory MongoDB seeded with `npm run seed`: the admin invited a host; the host opened the console-logged `/accept-invite` link, set a password and landed signed in with a Dashboard/Appointments/Settings sidebar. Forgot password → console-logged reset link → new password → sign-in worked. A receptionist gets the 403 page on `/users`, and their host picker (`GET /users?role=host`) returns 200.
+- Password rule is now 8+ characters with upper, lower and a digit (was 6). `PUT` and `DELETE /users/:id` are gone: users are edited with `PATCH` and deactivated, never deleted. New: `POST /users/:id/resend-invite`, `GET /users/stats` (with `pendingInvites`), and `invitePending` on admin user rows.
+- `EMAIL_PROVIDER=resend` falls back to the console provider (with a warning) until Phase 4.
+- Hosts cannot book appointments yet: they cannot list visitors, so the client hides "Add Appointment" for them until Phase 4 adds inline visitor entry. They can view and edit their own appointments.
+- Settings now has only the Profile and Password cards; the Notification, Application and System template cards are removed. `/analytics` is admin-only until Phase 6 removes it.
+- Tests: server 50, client 19 (auth pages, route guard, `lib/api`). Lint: server 0 errors; client 23 errors, all older `any`s in files this phase did not rewrite (appointment and visitor tables, `useSearch`).
 
 ## Phase 3 — Data model: Site and Visit
 - [ ] `Site` model and `GET/PATCH /sites/:id`; the seed creates a default site; `siteId` required on User, Visitor, Appointment and Visit
