@@ -12,9 +12,11 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { Building2 } from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { canAccess, type PageKey } from "@/lib/access";
 
 interface MenuItem {
-  id: string;
+  id: PageKey;
   label: string;
   icon: any;
   path: string;
@@ -42,6 +44,8 @@ const menuItems: MenuItem[] = [
 
 const Sidebar: React.FC = () => {
   const { isOpen, toggle } = useSidebar();
+  const { user } = useAuth();
+  const visibleItems = menuItems.filter((item) => canAccess(user?.role, item.id));
 
   return (
     <>
@@ -79,7 +83,7 @@ const Sidebar: React.FC = () => {
           {/* Navigation */}
           <nav className="flex-1 overflow-y-auto px-3 py-4">
             <ul className="space-y-2">
-              {menuItems.map((item) => (
+              {visibleItems.map((item) => (
                 <li key={item.id}>
                   <NavLink
                     to={item.path}

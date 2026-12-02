@@ -1,44 +1,30 @@
 import React from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faUsers, faUserCheck, faUserTimes } from "@fortawesome/free-solid-svg-icons";
+import { MailQuestion, UserCheck, UserX, Users } from "lucide-react";
+import type { UserStatsOverview } from "@/types/user.types";
 
-interface UserStatsProps {
-  totalUsers: number;
-  activeUsers: number;
-  inactiveUsers: number;
-}
-
-const UserStats: React.FC<UserStatsProps> = ({ totalUsers, activeUsers, inactiveUsers }) => {
-  const stats = [
-    { icon: faUsers, color: "text-primary", label: "Total Users", value: totalUsers },
-    { icon: faUserCheck, color: "text-success", label: "Active", value: activeUsers },
-    { icon: faUserTimes, color: "text-destructive", label: "Inactive", value: inactiveUsers },
+const UserStats: React.FC<{ stats?: UserStatsOverview }> = ({ stats }) => {
+  const items = [
+    { icon: Users, color: "text-primary", label: "Total users", value: stats?.totalUsers },
+    { icon: UserCheck, color: "text-success", label: "Active", value: stats?.active },
+    { icon: UserX, color: "text-destructive", label: "Inactive", value: stats?.inactive },
+    { icon: MailQuestion, color: "text-warning", label: "Pending invites", value: stats?.pendingInvites },
   ];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      {stats.map((stat, idx) => (
-        <StatCard key={idx} {...stat} />
+    <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {items.map(({ icon: Icon, color, label, value }) => (
+        <div key={label} className="rounded-lg border bg-card p-4">
+          <div className="flex items-center">
+            <Icon className={`mr-2 h-5 w-5 ${color}`} aria-hidden />
+            <div>
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <p className="text-2xl font-bold">{value ?? "–"}</p>
+            </div>
+          </div>
+        </div>
       ))}
     </div>
   );
 };
-
-const StatCard: React.FC<{ icon: any; color: string; label: string; value: number }> = ({
-  icon,
-  color,
-  label,
-  value,
-}) => (
-  <div className="rounded-lg border bg-card p-4">
-    <div className="flex items-center">
-      <FontAwesomeIcon icon={icon} className={`h-5 w-5 mr-2 ${color}`} />
-      <div>
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="text-2xl font-bold">{value}</p>
-      </div>
-    </div>
-  </div>
-);
 
 export default UserStats;

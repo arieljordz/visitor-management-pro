@@ -1,133 +1,144 @@
-import React, { useEffect, useState } from "react";
-import { Save } from "lucide-react";
+// components/users/UserCreateModal.tsx
+// Invite a new user, or edit an existing one's name, email and role.
+import React, { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { emailField, nameField } from "@/lib/validation";
+import { ROLE_LABELS, USER_ROLES, type User } from "@/types/user.types";
+import type { InviteInput } from "@/services/users.service";
 
-import { UserRole } from "@/enums/enums";
-import type { User } from "@/types/user.types";
+const schema = z.object({
+  name: nameField,
+  email: emailField,
+  role: z.enum(USER_ROLES, { required_error: "Choose a role" }),
+});
 
 interface UserCreateModalProps {
   isOpen: boolean;
   editingUser: User | null;
+  /** The signed-in user cannot change their own role. */
+  currentUserId?: string;
   onCancel: () => void;
-  onSave: (data: Partial<User>) => void;
+  onSave: (data: InviteInput) => Promise<void>;
 }
 
-const UserCreateModal: React.FC<UserCreateModalProps> = ({
-  isOpen,
-  editingUser,
-  onCancel,
-  onSave,
-}) => {
-  const [formData, setFormData] = useState<Partial<User>>({
-    name: "",
-    email: "",
-    role: "",
-  });
+const empty = { name: "", email: "", role: "host" as const };
 
-  // Prefill on edit
+const UserCreateModal: React.FC<UserCreateModalProps> = ({ isOpen, editingUser, currentUserId, onCancel, onSave }) => {
+  const form = useForm<InviteInput>({ resolver: zodResolver(schema), defaultValues: empty });
+  const submitting = form.formState.isSubmitting;
+  const isSelf = !!editingUser && editingUser.id === currentUserId;
+
   useEffect(() => {
-    if (editingUser) {
-      setFormData({
-        name: editingUser.name,
-        email: editingUser.email,
-        role: editingUser.role,
-      });
-    } else {
-      setFormData({ name: "", email: "", role: "" });
+    if (!isOpen) return;
+    form.reset(editingUser ? { name: editingUser.name, email: editingUser.email, role: editingUser.role } : empty);
+  }, [isOpen, editingUser, form]);
+
+  const submit = async (values: InviteInput) => {
+    // Send only what changed when editing.
+    const payload = editingUser
+      ? (Object.fromEntries(
+          Object.entries(values).filter(([k, v]) => editingUser[k as keyof InviteInput] !== v),
+        ) as InviteInput)
+      : values;
+    if (editingUser && Object.keys(payload).length === 0) return onCancel();
+    try {
+      await onSave(payload);
+    } catch {
+      // The hook shows the error; keep the dialog open.
     }
-  }, [editingUser]);
-
-  const handleChange = (key: keyof User, value: string) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
   };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave(formData);
-  };
-
-  const fields = [
-    { key: "name", label: "Full Name", type: "text", placeholder: "Enter name" },
-    { key: "email", label: "Email", type: "email", placeholder: "Enter email" },
-  ];
 
   return (
-    <Dialog open={isOpen} onOpenChange={onCancel}>
-      <DialogContent
-        className="sm:max-w-md"
-        onInteractOutside={(e) => e.preventDefault()} // prevent accidental close
-      >
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>
-            {editingUser ? "Edit User" : "Create New User"}
-          </DialogTitle>
+          <DialogTitle>{editingUser ? "Edit user" : "Invite user"}</DialogTitle>
+          {!editingUser && (
+            <DialogDescription>
+              They'll get an email with a link to set their password. The link is valid for 72 hours.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 🔹 Dynamic Input Fields */}
-          {fields.map(({ key, label, type, placeholder }) => (
-            <div key={key}>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {label}
-              </label>
-              <Input
-                type={type}
-                value={(formData as any)[key] ?? ""}
-                onChange={(e) => handleChange(key as keyof User, e.target.value)}
-                placeholder={placeholder}
-                required
-              />
-            </div>
-          ))}
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Full name</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Jane Doe" autoFocus {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl>
+                    <Input type="email" placeholder="jane@company.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="role"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Role</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={isSelf}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select role" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {USER_ROLES.map((role) => (
+                        <SelectItem key={role} value={role}>
+                          {ROLE_LABELS[role]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {isSelf && <p className="text-xs text-muted-foreground">You can't change your own role.</p>}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-          {/* 🔹 Role Select */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Role
-            </label>
-            <Select
-              value={formData.role ?? ""}
-              onValueChange={(value) => handleChange("role", value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select role" />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.values(UserRole).map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {role.charAt(0).toUpperCase() + role.slice(1)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* 🔹 Footer */}
-          <DialogFooter className="mt-6 flex justify-end space-x-3">
-            <Button variant="outline" type="button" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button type="submit" className="flex items-center space-x-2">
-              <Save className="h-4 w-4" />
-              <span>{editingUser ? "Update" : "Save"}</span>
-            </Button>
-          </DialogFooter>
-        </form>
+            <DialogFooter className="mt-6 gap-2">
+              <Button variant="outline" type="button" onClick={onCancel}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : editingUser ? (
+                  <Save className="mr-2 h-4 w-4" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                {editingUser ? "Save changes" : "Send invite"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
