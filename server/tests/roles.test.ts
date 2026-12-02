@@ -102,11 +102,11 @@ describe("host scoping on appointments", () => {
     const forA = await request(app)
       .post("/api/appointments")
       .set(admin.auth)
-      .send({ visitorId, hostId: hostA.user.id, purpose: "For A", visitDate: "2026-12-20" });
+      .send({ visitorId, hostId: hostA.user.id, purpose: "For A", scheduledAt: "2026-12-20T01:00:00Z" });
     const forB = await request(app)
       .post("/api/appointments")
       .set(admin.auth)
-      .send({ visitorId, hostId: hostB.user.id, purpose: "For B", visitDate: "2026-12-20" });
+      .send({ visitorId, hostId: hostB.user.id, purpose: "For B", scheduledAt: "2026-12-20T01:00:00Z" });
 
     const listA = await request(app).get("/api/appointments").set(hostA.auth);
     expect(listA.status).toBe(200);
@@ -122,7 +122,7 @@ describe("host scoping on appointments", () => {
     const own = await request(app)
       .post("/api/appointments")
       .set(hostA.auth)
-      .send({ visitorId, hostId: hostB.user.id, purpose: "Mine", visitDate: "2026-12-21" });
+      .send({ visitorId, hostId: hostB.user.id, purpose: "Mine", scheduledAt: "2026-12-21T01:00:00Z" });
     expect(own.status).toBe(201);
     expect(own.body.data.hostId.name).toBe("Host A");
   });
