@@ -20,7 +20,7 @@ import {
 const router = express.Router();
 
 router.use(protect);
-router.use(restrictTo("admin")); // receptionist access arrives with the Phase 2 roles
+router.use(restrictTo("admin", "receptionist"));
 
 router.post("/", validate(createVisitorSchema), createVisitor);
 router.get("/", validate(listVisitorsSchema), getAllVisitors);
