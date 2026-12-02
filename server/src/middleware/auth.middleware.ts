@@ -1,128 +1,43 @@
 // middleware/auth.middleware.ts
-import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { AppError, asyncHandler } from './error.middleware';
-import User from '../models/User.model';
+import { Response, NextFunction } from "express";
+import jwt from "jsonwebtoken";
+import { AppError, asyncHandler } from "./error.middleware";
+import User from "../models/User.model";
+import { verifyAccessToken } from "../services/auth.service";
+import type { AuthRequest } from "../types/auth.types";
 
-// Interface for authenticated request
-interface AuthRequest extends Request {
-  user?: {
-    id: string;
-    role: string;
-    name: string;
-    email: string;
-  };
-}
-
-// Interface for JWT payload
-interface TokenPayload {
-  id: string;
-  iat: number;
-  exp: number;
-}
+const bearerToken = (req: AuthRequest): string | undefined => {
+  const header = req.headers.authorization;
+  return header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+};
 
 // Protect routes - verify JWT access token
-export const protect = asyncHandler(async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
-  let token: string | undefined;
+export const protect = asyncHandler(async (req: AuthRequest, _res: Response, next: NextFunction) => {
+  const token = bearerToken(req);
+  if (!token) return next(new AppError("Access denied. No token provided", 401));
 
-  // Check for token in headers
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
-
-  if (!token) {
-    return next(new AppError('Access denied. No token provided', 401));
-  }
-
+  let userId: string;
   try {
-    // Verify access token
-    const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret) {
-      throw new Error('JWT_SECRET is not defined in environment variablesss');
-    }
-
-    const decoded = jwt.verify(token, jwtSecret) as TokenPayload;
-
-    // Check if user still exists
-    const user = await User.findById(decoded.id);
-    if (!user) {
-      return next(new AppError('The user belonging to this token no longer exists', 401));
-    }
-
-    // Check if user is active (if you have this field in your model)
-    // if (user.isActive === false) {
-    //   return next(new AppError('Your account has been deactivated', 401));
-    // }
-
-    // Grant access to protected route
-    req.user = {
-      id: user.id.toString(),
-      role: user.role,
-      name: user.name,
-      email: user.email,
-    };
-
-    next();
+    userId = verifyAccessToken(token).id;
   } catch (error) {
-    if (error instanceof jwt.JsonWebTokenError) {
-      return next(new AppError('Invalid access token', 401));
-    } else if (error instanceof jwt.TokenExpiredError) {
-      return next(new AppError('Access token has expired', 401));
-    } else {
-      return next(new AppError('Token verification failed', 401));
-    }
+    if (error instanceof jwt.TokenExpiredError) return next(new AppError("Access token has expired", 401));
+    return next(new AppError("Invalid access token", 401));
   }
+
+  const user = await User.findById(userId);
+  if (!user) return next(new AppError("The user belonging to this token no longer exists", 401));
+
+  // Blocking inactive users arrives with `isActive` in Phase 2.
+  req.user = { id: user.id, role: user.role, name: user.name, email: user.email };
+  next();
 });
 
 // Restrict to specific roles
-export const restrictTo = (...roles: string[]) => {
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+export const restrictTo =
+  (...roles: string[]) =>
+  (req: AuthRequest, _res: Response, next: NextFunction) => {
     if (!req.user || !roles.includes(req.user.role)) {
-      return next(new AppError('You do not have permission to perform this action', 403));
+      return next(new AppError("You do not have permission to perform this action", 403));
     }
     next();
   };
-};
-
-// Optional authentication (doesn't fail if no token)
-export const optionalAuth = asyncHandler(async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-) => {
-  let token: string | undefined;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
-
-  if (token) {
-    try {
-      const jwtSecret = process.env.JWT_SECRET;
-      if (!jwtSecret) {
-        throw new Error('JWT_SECRET is not defined');
-      }
-
-      const decoded = jwt.verify(token, jwtSecret) as TokenPayload;
-      const user = await User.findById(decoded.id);
-
-      if (user) {
-        req.user = {
-          id: user.id.toString(),
-          role: user.role,
-          name: user.name,
-          email: user.email,
-        };
-      }
-    } catch (error) {
-      // Token is invalid, but we don't throw an error
-      // Just continue without user info
-    }
-  }
-
-  next();
-});

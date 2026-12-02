@@ -1,35 +1,28 @@
 // server.ts
-import dotenv from 'dotenv';
-
-// Load environment variables first
-dotenv.config();
-
-import app from './app';
-import { connectDB } from './config/database';
-
-const PORT = process.env.PORT || 5000;
+import { env } from "./config/env";
+import app from "./app";
+import { connectDB } from "./config/database";
+import { logger } from "./utils/logger";
 
 async function startServer() {
   try {
-    await connectDB();
-    
-    const server = app.listen(PORT, () => {
-      console.log(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
-      console.log(`📱 Backend API: http://localhost:${PORT}`);
+    await connectDB(env.MONGODB_URI);
+
+    const server = app.listen(env.PORT, () => {
+      logger.info(`Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
     });
 
-    process.on('unhandledRejection', (err: Error) => {
-      console.error('❌ Unhandled Promise Rejection:', err.message);
+    process.on("unhandledRejection", (err: Error) => {
+      logger.error("Unhandled promise rejection", { message: err?.message });
       server.close(() => process.exit(1));
     });
 
-    process.on('uncaughtException', (err: Error) => {
-      console.error('❌ Uncaught Exception:', err.message);
+    process.on("uncaughtException", (err: Error) => {
+      logger.error("Uncaught exception", { message: err.message });
       process.exit(1);
     });
-
   } catch (error) {
-    console.error('❌ Failed to start server:', error);
+    logger.error("Failed to start server", { message: (error as Error).message });
     process.exit(1);
   }
 }
