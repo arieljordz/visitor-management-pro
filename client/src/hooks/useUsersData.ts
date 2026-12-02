@@ -1,166 +1,152 @@
 // hooks/useUsersData.ts
 import { useState, useCallback } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import usersService, { type UserInput, type UserSortColumn } from "@/services/users.service";
+import usersService, { type InviteInput, type UserSortColumn } from "@/services/users.service";
 import type { User } from "@/types/user.types";
 import { errorMessage, type Paginated } from "@/lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 export const useUsersData = () => {
   const queryClient = useQueryClient();
+  const invalidate = useCallback(() => queryClient.invalidateQueries({ queryKey: ["users"] }), [queryClient]);
 
   // ------------------------------
   // Pagination / search / sorting
   // ------------------------------
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(5);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortColumn, setSortColumn] = useState<keyof User | "createdAt">(
-    "createdAt"
-  );
+  const [sortColumn, setSortColumn] = useState<UserSortColumn>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-
-  // Debounced search
   const debouncedSearchTerm = useDebouncedValue(searchTerm, 500);
 
   const handleSort = useCallback(
-    (column: keyof User | "createdAt") => {
-      setSortOrder((prev) =>
-        sortColumn === column ? (prev === "asc" ? "desc" : "asc") : "asc"
-      );
+    (column: UserSortColumn) => {
+      setSortOrder((prev) => (sortColumn === column ? (prev === "asc" ? "desc" : "asc") : "asc"));
       setSortColumn(column);
     },
-    [sortColumn]
+    [sortColumn],
   );
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchTerm(value);
-    setCurrentPage(1); // reset page when searching
+    setCurrentPage(1);
   }, []);
 
   // ------------------------------
-  // Fetch users
+  // Queries
   // ------------------------------
   const { data, isLoading, isError } = useQuery<Paginated<User>, Error>({
-    queryKey: ["users", currentPage, itemsPerPage, debouncedSearchTerm, sortColumn, sortOrder],
+    queryKey: ["users", "list", currentPage, itemsPerPage, debouncedSearchTerm, sortColumn, sortOrder],
     queryFn: () =>
       usersService.getAll({
         page: currentPage,
         limit: itemsPerPage,
         search: debouncedSearchTerm,
-        sortColumn: sortColumn as UserSortColumn,
+        sortColumn,
         sortOrder,
       }),
     placeholderData: keepPreviousData,
   });
 
-  const users = data?.items ?? [];
-  const pagination = data?.meta;
+  const statsQuery = useQuery({
+    queryKey: ["users", "stats"],
+    queryFn: () => usersService.stats().then((s) => s.overview),
+  });
 
   // ------------------------------
-  // Modal / editing state
+  // Invite / edit modal
   // ------------------------------
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
-
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const openCreateModal = useCallback(() => {
     setEditingUser(null);
     setIsModalOpen(true);
   }, []);
-
   const openEditModal = useCallback((user: User) => {
     setEditingUser(user);
     setIsModalOpen(true);
   }, []);
-
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
     setEditingUser(null);
   }, []);
 
-  // ------------------------------
-  // CRUD handlers
-  // ------------------------------
+  /** Resolves on success; rejects so the form can stay open on failure. */
   const handleSaveUser = useCallback(
-    async (formData: Partial<User>) => {
+    async (values: InviteInput) => {
       try {
         if (editingUser) {
-          await usersService.updateUser(editingUser.id, formData);
-          toast.success("User updated successfully.");
+          await usersService.updateUser(editingUser.id, values);
+          toast.success("User updated.");
         } else {
-          await usersService.createUser(formData as UserInput);
-          toast.success("User created successfully.");
+          await usersService.invite(values);
+          toast.success(`Invite sent to ${values.email}.`);
         }
-        queryClient.invalidateQueries({ queryKey: ["users"] });
+        invalidate();
         closeModal();
       } catch (err: unknown) {
-        toast.error(errorMessage(err, "Failed to save."));
+        toast.error(errorMessage(err, editingUser ? "Could not update the user." : "Could not send the invite."));
+        throw err;
       }
     },
-    [editingUser, closeModal, queryClient]
+    [editingUser, closeModal, invalidate],
   );
 
-  const requestDelete = useCallback((id: string) => {
-    setConfirmDeleteId(id);
-    setIsConfirmOpen(true);
-  }, []);
-
-  const confirmDelete = useCallback(async () => {
-    if (!confirmDeleteId) return;
-    try {
-      await usersService.deleteUser(confirmDeleteId);
-      toast.success("User deleted successfully.");
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-    } catch (err: unknown) {
-      toast.error(errorMessage(err, "Failed to delete user."));
-    } finally {
-      setConfirmDeleteId(null);
-      setIsConfirmOpen(false);
-    }
-  }, [confirmDeleteId, queryClient]);
-
   // ------------------------------
-  // Return values
+  // Row actions
   // ------------------------------
+  const resendInvite = useMutation({
+    mutationFn: (user: User) => usersService.resendInvite(user.id),
+    onSuccess: (_d, user) => toast.success(`Invite re-sent to ${user.email}.`),
+    onError: (err) => toast.error(errorMessage(err, "Could not resend the invite.")),
+  });
+
+  const [statusTarget, setStatusTarget] = useState<User | null>(null);
+  const setStatus = useMutation({
+    mutationFn: (user: User) => usersService.setStatus(user.id, !user.isActive),
+    onSuccess: (updated) => {
+      toast.success(updated.isActive ? `${updated.name} can sign in again.` : `${updated.name} was deactivated.`);
+      invalidate();
+    },
+    onError: (err) => toast.error(errorMessage(err, "Could not change the user's status.")),
+    onSettled: () => setStatusTarget(null),
+  });
+
+  const confirmStatusChange = useCallback(() => {
+    if (statusTarget) setStatus.mutate(statusTarget);
+  }, [statusTarget, setStatus]);
+
   return {
-    // Data
-    users,
-    pagination,
-
-    // Loading / error
+    users: data?.items ?? [],
+    pagination: data?.meta,
+    stats: statsQuery.data,
     isLoading,
     isError,
 
-    // Pagination / search / sort
-    currentPage,
     setCurrentPage,
     itemsPerPage,
     setItemsPerPage,
     searchTerm,
-    setSearchTerm,
     handleSearchChange,
     sortColumn,
     sortOrder,
     handleSort,
 
-    // Modal / editing
     isModalOpen,
     editingUser,
     openCreateModal,
     openEditModal,
     closeModal,
-
-    // Delete
-    requestDelete,
-    isConfirmOpen,
-    setIsConfirmOpen,
-    confirmDelete,
-
-    // CRUD
     handleSaveUser,
+
+    resendInvite: (user: User) => resendInvite.mutate(user),
+    statusTarget,
+    requestStatusChange: setStatusTarget,
+    cancelStatusChange: () => setStatusTarget(null),
+    confirmStatusChange,
+    isChangingStatus: setStatus.isPending,
   };
 };

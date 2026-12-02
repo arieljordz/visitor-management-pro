@@ -32,6 +32,8 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   onSave,
 }) => {
   const { user } = useAuth();
+  // Hosts only book for themselves and cannot list visitors (Phase 4 adds inline visitor entry).
+  const isHost = user?.role === "host";
   const [formData, setFormData] = useState<AppointmentFormData>(emptyForm);
   const [visitorOption, setVisitorOption] = useState<ComboOption | null>(null);
   const [hostOption, setHostOption] = useState<ComboOption | null>(null);
@@ -54,11 +56,11 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
       setVisitorOption(v ? { value: v.id, label: visitorLabel(v), description: v.email } : null);
       setHostOption(h ? { value: h.id, label: h.name, description: h.email } : null);
     } else {
-      setFormData({ ...emptyForm, hostId: user?.id ?? "" });
+      setFormData({ ...emptyForm, hostId: isHost && user ? user.id : "" });
       setVisitorOption(null);
-      setHostOption(user ? { value: user.id, label: user.name, description: user.email } : null);
+      setHostOption(isHost && user ? { value: user.id, label: user.name, description: user.email } : null);
     }
-  }, [isOpen, editingAppointment, user]);
+  }, [isOpen, editingAppointment, user, isHost]);
 
   const handleChange = (key: keyof AppointmentFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -74,7 +76,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   }, []);
 
   const fetchHosts = useCallback(async (search: string): Promise<ComboOption[]> => {
-    const { items } = await usersService.getAll({ search, limit: 10, sortColumn: "name", sortOrder: "asc" });
+    const { items } = await usersService.getHosts({ search, limit: 10, sortColumn: "name", sortOrder: "asc" });
     return items.map((u) => ({ value: u.id, label: u.name, description: u.email }));
   }, []);
 
@@ -115,6 +117,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
               searchPlaceholder="Search by name, email or company..."
               emptyText="No visitors found."
               invalid={!!errors.visitorId}
+              disabled={isHost}
             />
             {errors.visitorId && <p className="mt-1 text-sm text-destructive">{errors.visitorId}</p>}
           </div>
@@ -136,8 +139,9 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
               }}
               placeholder="Select a host"
               searchPlaceholder="Search by name or email..."
-              emptyText="No users found."
+              emptyText="No hosts found."
               invalid={!!errors.hostId}
+              disabled={isHost}
             />
             {errors.hostId && <p className="mt-1 text-sm text-destructive">{errors.hostId}</p>}
           </div>

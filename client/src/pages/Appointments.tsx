@@ -13,8 +13,12 @@ import PageHeader from "@/components/common/PageHeader";
 import SearchBar from "@/components/common/SearchBar";
 import PaginationControls from "@/components/common/PaginationControls";
 import ActionConfirmModal from "@/components/ui/ActionConfirmModal";
+import { useAuth } from "@/contexts/AuthContext";
 
 const Appointments: React.FC = () => {
+  const { hasRole } = useAuth();
+  const canCreate = hasRole("admin", "receptionist");
+  const canDelete = hasRole("admin");
   const {
     // Data
     appointments,
@@ -71,13 +75,16 @@ const Appointments: React.FC = () => {
         title="Appointments List"
         icon={faUsers}
         headerActions={
-          <Button
-            onClick={() => openCreateModal()}
-            className="bg-primary hover:bg-primary-hover"
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Add Appointment
-          </Button>
+          // Hosts get booking once Phase 4 adds inline visitor entry.
+          canCreate && (
+            <Button
+              onClick={() => openCreateModal()}
+              className="bg-primary hover:bg-primary-hover"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Add Appointment
+            </Button>
+          )
         }
       >
         <SearchBar
@@ -92,7 +99,7 @@ const Appointments: React.FC = () => {
           sortDirection={sortOrder}
           onSort={handleSort}
           onEdit={openEditModal}
-          onDelete={requestDelete}
+          onDelete={canDelete ? requestDelete : undefined}
         />
 
         {/* ✅ Pagination */}

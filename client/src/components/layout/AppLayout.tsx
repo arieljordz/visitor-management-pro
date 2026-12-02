@@ -10,7 +10,7 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
-    return <>{children}</>; // Auth pages (login/register) don’t need sidebar/footer
+    return <>{children}</>; // Auth pages (login, password reset, invite) have no sidebar/footer
   }
 
   return (

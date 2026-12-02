@@ -1,23 +1,10 @@
 // contexts/AuthContext.tsx
-import React, {
-  createContext,
-  useContext,
-  useReducer,
-  useEffect,
-  ReactNode,
-  useCallback,
-} from "react";
+import React, { createContext, useCallback, useContext, useEffect, useReducer, type ReactNode } from "react";
 import { authService } from "../services/auth.service";
 import { setUnauthorizedHandler } from "@/lib/api";
-import {
-  LoginRequest,
-  RegisterRequest,
-  AuthState,
-  AuthStatus,
-} from "../types/auth.types";
-import { User } from "../types/user.types";
+import type { AuthState, AuthStatus, LoginRequest } from "../types/auth.types";
+import type { User, UserRole } from "../types/user.types";
 
-// Auth Context Type
 interface AuthContextType {
   user: User | null;
   status: AuthStatus;
@@ -25,13 +12,14 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
-  register: (userData: RegisterRequest) => Promise<void>;
+  acceptInvite: (token: string, password: string, name?: string) => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
-  refreshToken: () => Promise<boolean>;
+  /** Replace the signed-in user after a profile change. */
+  setUser: (user: User) => void;
+  hasRole: (...roles: UserRole[]) => boolean;
 }
 
-// Action Types
 type AuthAction =
   | { type: "AUTH_LOADING" }
   | { type: "AUTH_SUCCESS"; payload: User }
@@ -39,167 +27,81 @@ type AuthAction =
   | { type: "AUTH_LOGOUT" }
   | { type: "CLEAR_ERROR" };
 
-// Initial State
-const initialState: AuthState = {
-  user: null,
-  status: "loading", // the session is restored on mount; guards wait instead of redirecting
-  error: null,
-};
+// The session is restored on mount, so guards wait ("loading") instead of redirecting.
+const initialState: AuthState = { user: null, status: "loading", error: null };
 
-// Auth Reducer
 function authReducer(state: AuthState, action: AuthAction): AuthState {
   switch (action.type) {
     case "AUTH_LOADING":
-      return {
-        ...state,
-        status: "loading",
-        error: null,
-      };
-
+      return { ...state, status: "loading", error: null };
     case "AUTH_SUCCESS":
-      return {
-        ...state,
-        user: action.payload,
-        status: "authenticated",
-        error: null,
-      };
-
+      return { user: action.payload, status: "authenticated", error: null };
     case "AUTH_FAILURE":
-      return {
-        ...state,
-        user: null,
-        status: "error",
-        error: action.payload,
-      };
-
+      return { user: null, status: "error", error: action.payload };
     case "AUTH_LOGOUT":
-      return {
-        ...state,
-        user: null,
-        status: "unauthenticated",
-        error: null,
-      };
-
+      return { user: null, status: "unauthenticated", error: null };
     case "CLEAR_ERROR":
-      return {
-        ...state,
-        error: null,
-      };
-
+      return { ...state, error: null };
     default:
       return state;
   }
 }
 
-// Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Auth Provider Props
-interface AuthProviderProps {
-  children: ReactNode;
-}
-
-// Auth Provider Component
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
+export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // Initialize auth on app start
   useEffect(() => {
-    const initializeAuth = async () => {
-      dispatch({ type: "AUTH_LOADING" });
-
-      try {
-        const user = await authService.initialize();
-
-        if (user) {
-          dispatch({ type: "AUTH_SUCCESS", payload: user });
-        } else {
-          dispatch({ type: "AUTH_LOGOUT" });
-        }
-      } catch (error) {
-        dispatch({
-          type: "AUTH_FAILURE",
-          payload: "Failed to initialize authentication",
-        });
-      }
-    };
-
-    initializeAuth();
+    let cancelled = false;
+    authService
+      .initialize()
+      .then((user) => {
+        if (cancelled) return;
+        dispatch(user ? { type: "AUTH_SUCCESS", payload: user } : { type: "AUTH_LOGOUT" });
+      })
+      .catch(() => !cancelled && dispatch({ type: "AUTH_LOGOUT" }));
 
     // A failed refresh anywhere in the app signs the user out.
     setUnauthorizedHandler(() => dispatch({ type: "AUTH_LOGOUT" }));
-    return () => setUnauthorizedHandler(null);
+    return () => {
+      cancelled = true;
+      setUnauthorizedHandler(null);
+    };
   }, []);
 
-  // Login function
-  const login = async (credentials: LoginRequest): Promise<void> => {
-    dispatch({ type: "AUTH_LOADING" });
-
+  // Login errors are shown inline by the form; the status stays "unauthenticated"/"error",
+  // so the login page does not unmount while signing in.
+  const login = useCallback(async (credentials: LoginRequest) => {
     try {
       const user = await authService.login(credentials);
       dispatch({ type: "AUTH_SUCCESS", payload: user });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Login failed";
-      dispatch({ type: "AUTH_FAILURE", payload: message });
+      dispatch({ type: "AUTH_FAILURE", payload: error instanceof Error ? error.message : "Login failed" });
       throw error;
     }
-  };
+  }, []);
 
-  // Register function
-  const register = async (userData: RegisterRequest): Promise<void> => {
-    dispatch({ type: "AUTH_LOADING" });
+  const acceptInvite = useCallback(async (token: string, password: string, name?: string) => {
+    const user = await authService.acceptInvite(token, password, name);
+    dispatch({ type: "AUTH_SUCCESS", payload: user });
+  }, []);
 
-    try {
-      const user = await authService.register(userData);
-      if (!user.isEmailVerified) {
-        throw new Error("Registration successful. Please verify your email before logging in.");
-      }
-      dispatch({ type: "AUTH_SUCCESS", payload: user });
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Registration failed";
-      dispatch({ type: "AUTH_FAILURE", payload: message });
-      throw error;
-    }
-  };
-
-  // Logout function
-  const logout = async (): Promise<void> => {
+  const logout = useCallback(async () => {
     try {
       await authService.logout();
-    } catch (error) {
-      console.error("Logout error:", error);
     } finally {
       dispatch({ type: "AUTH_LOGOUT" });
     }
-  };
-
-  // Refresh token function
-  const refreshToken = async (): Promise<boolean> => {
-    try {
-      const success = await authService.refreshAccessToken();
-
-      if (success) {
-        // Get updated user data
-        const user = await authService.getCurrentUser();
-        dispatch({ type: "AUTH_SUCCESS", payload: user });
-        return true;
-      } else {
-        dispatch({ type: "AUTH_LOGOUT" });
-        return false;
-      }
-    } catch (error) {
-      dispatch({ type: "AUTH_LOGOUT" });
-      return false;
-    }
-  };
-
-  // Clear error function
-  const clearError = useCallback((): void => {
-    dispatch({ type: "CLEAR_ERROR" });
   }, []);
 
-  // Context value
+  const clearError = useCallback(() => dispatch({ type: "CLEAR_ERROR" }), []);
+  const setUser = useCallback((user: User) => dispatch({ type: "AUTH_SUCCESS", payload: user }), []);
+  const hasRole = useCallback(
+    (...roles: UserRole[]) => !!state.user && roles.includes(state.user.role),
+    [state.user],
+  );
+
   const value: AuthContextType = {
     user: state.user,
     status: state.status,
@@ -207,23 +109,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isLoading: state.status === "loading",
     isAuthenticated: state.status === "authenticated" && !!state.user,
     login,
-    register,
+    acceptInvite,
     logout,
     clearError,
-    refreshToken,
+    setUser,
+    hasRole,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-// Custom Hook
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
-
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-
+  if (context === undefined) throw new Error("useAuth must be used within an AuthProvider");
   return context;
 };
 

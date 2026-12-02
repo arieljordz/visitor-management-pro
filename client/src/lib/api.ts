@@ -34,33 +34,13 @@ export class ApiError extends Error {
 }
 
 // ---------------- Access token ----------------
-// Phase 2 moves this to memory only; keeping it behind these functions keeps that change local.
-const TOKEN_KEY = "accessToken";
-
-const storage = {
-  get: () => {
-    try {
-      return localStorage.getItem(TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  },
-  set: (token: string | null) => {
-    try {
-      if (token) localStorage.setItem(TOKEN_KEY, token);
-      else localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      /* storage unavailable: the session falls back to the refresh cookie */
-    }
-  },
-};
-
-let accessToken: string | null = storage.get();
+// Held in memory only (never localStorage), so injected scripts cannot read it from storage.
+// A reload starts without it and the session is restored from the httpOnly refresh cookie.
+let accessToken: string | null = null;
 
 export const getAccessToken = () => accessToken;
 export const setAccessToken = (token: string | null) => {
   accessToken = token;
-  storage.set(token);
 };
 
 // Called when a refresh fails, so the app can drop the user to the login page.

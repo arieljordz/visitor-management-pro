@@ -13,7 +13,8 @@ interface AppointmentTableProps {
   sortDirection: "asc" | "desc";
   onSort: (column: keyof Appointment | "createdAt") => void;
   onEdit: (data: Appointment) => void;
-  onDelete: (id: string) => void;
+  /** Omit to hide the delete action (admins only). */
+  onDelete?: (id: string) => void;
 }
 
 const AppointmentTable: React.FC<AppointmentTableProps> = ({
@@ -89,14 +90,16 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
           >
             <FontAwesomeIcon icon={faEdit} className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive"
-            onClick={() => onDelete(row.id)}
-          >
-            <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
-          </Button>
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive"
+              onClick={() => onDelete(row.id)}
+            >
+              <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       ),
     },

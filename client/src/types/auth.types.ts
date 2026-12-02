@@ -1,53 +1,19 @@
 // types/auth.types.ts
 import type { User } from "@/types/user.types";
 
-// Form data interfaces
-export interface AuthFormData {
-  name?: string;
-  email: string;
-  password: string;
-}
-
 export interface LoginRequest {
   email: string;
   password: string;
 }
 
-export interface RegisterRequest {
+export interface InvitePreview {
   name: string;
   email: string;
-  password: string;
+  role: User["role"];
+  expiresAt: string;
 }
 
-
-// Token payload
-export interface TokenPayload {
-  id: string;
-  iat?: number;
-  exp?: number;
-}
-
-// Auth context types
-export interface AuthContextType {
-  user: User | null;
-  isLoading: boolean;
-  isAuthenticated: boolean;
-  login: (credentials: LoginRequest) => Promise<void>;
-  register: (userData: RegisterRequest) => Promise<void>;
-  logout: () => Promise<void>;
-  refreshToken: () => Promise<boolean>;
-  getCurrentUser: () => Promise<User>;
-}
-
-// API error response
-export interface ApiError {
-  success: false;
-  message: string;
-  errors?: string[];
-}
-
-// Auth states for UI
-export type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "error";
 
 export interface AuthState {
   user: User | null;
