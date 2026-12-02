@@ -52,3 +52,120 @@ ${button(p.link, "Choose a new password")}
 <p>The link works once and expires in ${p.expiresInMinutes} minutes. If you did not ask for this, you can ignore this email.</p>`,
   ),
 });
+
+// ---------------------------------------------------------------- appointments
+
+/** Optional detail row: shown only when there is a value. */
+const row = (label: string, value?: string | null) =>
+  value ? `<tr><td style="padding:4px 12px 4px 0;color:#6b7280">${escapeHtml(label)}</td><td style="padding:4px 0">${escapeHtml(value)}</td></tr>` : "";
+
+const textRow = (label: string, value?: string | null) => (value ? [`${label}: ${value}`] : []);
+
+/** To the host: someone booked a visit for them that needs their decision. */
+export const appointmentRequestEmail = (p: {
+  to: string;
+  hostName: string;
+  requestedBy: string;
+  visitorName: string;
+  company?: string;
+  purpose: string;
+  when: string;
+  link: string;
+}): EmailMessage => ({
+  to: p.to,
+  subject: `Visit request: ${p.visitorName}, ${p.when}`,
+  text: [
+    `Hi ${p.hostName},`,
+    "",
+    `${p.requestedBy} booked a visit for you that needs your approval.`,
+    "",
+    `Visitor: ${p.visitorName}`,
+    ...textRow("Company", p.company),
+    `Purpose: ${p.purpose}`,
+    `When: ${p.when}`,
+    "",
+    `Approve or decline it here: ${p.link}`,
+  ].join("\n"),
+  html: layout(
+    "A visit needs your approval",
+    `<p>Hi ${escapeHtml(p.hostName)},</p>
+<p>${escapeHtml(p.requestedBy)} booked a visit for you that needs your approval.</p>
+<table style="border-collapse:collapse;margin:12px 0">${row("Visitor", p.visitorName)}${row("Company", p.company)}${row("Purpose", p.purpose)}${row("When", p.when)}</table>
+${button(p.link, "Review the request")}`,
+  ),
+});
+
+export const VISIT_QR_CID = "visit-qr";
+
+/** To the visitor: their visit is confirmed; the QR (inline image) speeds up check-in. */
+export const visitInvitationEmail = (p: {
+  to: string;
+  visitorName: string;
+  hostName: string;
+  siteName: string;
+  siteAddress?: string;
+  purpose: string;
+  when: string;
+  qrPng: Buffer;
+  qrPreview?: string;
+}): EmailMessage => ({
+  to: p.to,
+  subject: `Your visit to ${p.siteName} on ${p.when}`,
+  text: [
+    `Hi ${p.visitorName},`,
+    "",
+    `Your visit with ${p.hostName} is confirmed.`,
+    "",
+    `When: ${p.when}`,
+    `Where: ${p.siteName}${p.siteAddress ? `, ${p.siteAddress}` : ""}`,
+    `Purpose: ${p.purpose}`,
+    "",
+    "Show the attached QR code at reception to check in quickly.",
+  ].join("\n"),
+  html: layout(
+    "Your visit is confirmed",
+    `<p>Hi ${escapeHtml(p.visitorName)},</p>
+<p>Your visit with <strong>${escapeHtml(p.hostName)}</strong> is confirmed.</p>
+<table style="border-collapse:collapse;margin:12px 0">${row("When", p.when)}${row("Where", p.siteName)}${row("Address", p.siteAddress)}${row("Purpose", p.purpose)}</table>
+<p>Show this QR code at reception to check in quickly:</p>
+<p><img src="cid:${VISIT_QR_CID}" alt="Check-in QR code" width="200" height="200" style="display:block"></p>
+<p style="font-size:12px;color:#6b7280">The code is also attached, in case your email app hides images.</p>`,
+  ),
+  attachments: [
+    {
+      filename: "check-in-qr.png",
+      content: p.qrPng,
+      contentType: "image/png",
+      contentId: VISIT_QR_CID,
+      preview: p.qrPreview,
+    },
+  ],
+});
+
+/** To whoever booked it: the host declined. */
+export const appointmentDeclinedEmail = (p: {
+  to: string;
+  requesterName: string;
+  hostName: string;
+  visitorName: string;
+  when: string;
+  reason?: string;
+}): EmailMessage => ({
+  to: p.to,
+  subject: `Declined: ${p.visitorName}, ${p.when}`,
+  text: [
+    `Hi ${p.requesterName},`,
+    "",
+    `${p.hostName} declined the visit from ${p.visitorName} on ${p.when}.`,
+    ...(p.reason ? ["", `Reason: ${p.reason}`] : []),
+    "",
+    "The visitor has not been notified by the system; let them know if needed.",
+  ].join("\n"),
+  html: layout(
+    "Visit declined",
+    `<p>Hi ${escapeHtml(p.requesterName)},</p>
+<p>${escapeHtml(p.hostName)} declined the visit from <strong>${escapeHtml(p.visitorName)}</strong> on ${escapeHtml(p.when)}.</p>
+${p.reason ? `<p><strong>Reason:</strong> ${escapeHtml(p.reason)}</p>` : ""}
+<p>The visitor has not been notified by the system; let them know if needed.</p>`,
+  ),
+});

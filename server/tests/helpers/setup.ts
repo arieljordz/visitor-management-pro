@@ -13,7 +13,8 @@ process.env.MONGODB_URI = "mongodb://127.0.0.1:1/unused"; // never use a real da
 let mongo: MongoMemoryServer;
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
+  // A cold start on a busy machine can take longer than the 10 s default.
+  mongo = await MongoMemoryServer.create({ instance: { launchTimeout: 60_000 } });
   await mongoose.connect(mongo.getUri());
 });
 
