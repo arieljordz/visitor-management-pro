@@ -1,25 +1,27 @@
 // AppointmentCreateModal.tsx
-// The form moves to react-hook-form + zod in Phase 4 (roadmap).
+// Book or edit an appointment. The visitor is picked from the list or entered inline (hosts
+// cannot list visitors, so they always enter one; the server matches by email, then phone).
+// Status is not edited here: approve / decline / cancel are row actions.
 import React, { useCallback, useEffect, useState } from "react";
-import { Save } from "lucide-react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AsyncCombobox, { type ComboOption } from "@/components/common/AsyncCombobox";
+import VisitorFields from "@/components/visitors/VisitorFields";
 import { useAuth } from "@/contexts/AuthContext";
 import visitorsService from "@/services/visitors.service";
 import usersService from "@/services/users.service";
-import {
-  APPOINTMENT_STATUS_LABELS,
-  APPOINTMENT_TRANSITIONS,
-  type Appointment,
-  type AppointmentFormData,
-  type AppointmentStatus,
-} from "@/types/appointment.types";
+import type { Appointment, AppointmentFormData } from "@/types/appointment.types";
+import type { Visitor, VisitorInput } from "@/types/visitor.types";
 import { useSite } from "@/hooks/useSite";
 import { toZonedInputValue, zonedInputToUtcIso, zoneLabel } from "@/lib/datetime";
-import type { Visitor } from "@/types/visitor.types";
+import { emptyVisitor, visitorSchema, type VisitorFormValues } from "@/lib/validation";
 
 interface AppointmentCreateModalProps {
   isOpen: boolean;
@@ -28,10 +30,41 @@ interface AppointmentCreateModalProps {
   onSave: (appointment: AppointmentFormData) => void | Promise<void>;
 }
 
+type VisitorMode = "existing" | "new";
+
+const schema = z
+  .object({
+    mode: z.enum(["existing", "new"]),
+    visitorId: z.string(),
+    // Checked in superRefine, only when entering a new visitor.
+    visitor: z.custom<VisitorFormValues>(),
+    hostId: z.string().min(1, "Choose a host"),
+    purpose: z.string().trim().min(1, "Purpose is required").max(200, "Purpose is too long"),
+    scheduledLocal: z.string().min(1, "Pick a date and time"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.mode === "existing" && !v.visitorId) {
+      ctx.addIssue({ code: "custom", path: ["visitorId"], message: "Choose a visitor" });
+    }
+    if (v.mode === "new") {
+      const result = visitorSchema.safeParse(v.visitor);
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          ctx.addIssue({ code: "custom", path: ["visitor", ...issue.path], message: issue.message });
+        }
+      }
+    }
+  });
+type Values = z.infer<typeof schema>;
+
 const visitorLabel = (v: Pick<Visitor, "fullname" | "firstname" | "lastname">) =>
   v.fullname || [v.firstname, v.lastname].filter(Boolean).join(" ");
 
-const emptyForm: AppointmentFormData = { visitorId: "", hostId: "", purpose: "", scheduledAt: "", status: "pending" };
+/** Drops blank optional fields so the server stores nothing for them. */
+const toVisitorInput = (values: VisitorFormValues): VisitorInput => {
+  const parsed = visitorSchema.parse(values);
+  return Object.fromEntries(Object.entries(parsed).filter(([, v]) => v !== "")) as VisitorInput;
+};
 
 const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   isOpen,
@@ -40,47 +73,57 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   onSave,
 }) => {
   const { user } = useAuth();
-  // Hosts only book for themselves and cannot list visitors (Phase 4 adds inline visitor entry).
+  // Hosts only book for themselves and cannot list visitors, so they always enter one.
   const isHost = user?.role === "host";
-  const [formData, setFormData] = useState<AppointmentFormData>(emptyForm);
+  const isEdit = !!editingAppointment;
+  const status = editingAppointment?.status;
+  const isClosed = status === "declined" || status === "cancelled";
+  // The new host never agreed to an approved appointment: cancel and rebook instead.
+  const hostLocked = isHost || status === "approved";
+
   const [visitorOption, setVisitorOption] = useState<ComboOption | null>(null);
   const [hostOption, setHostOption] = useState<ComboOption | null>(null);
-  const [errors, setErrors] = useState<{ visitorId?: string; hostId?: string }>({});
   // The date-time input works in the site's zone; it is converted to UTC on save.
   const { timezone } = useSite();
-  const [scheduledLocal, setScheduledLocal] = useState("");
-  const currentStatus = editingAppointment?.status;
-  const isClosed = !!currentStatus && APPOINTMENT_TRANSITIONS[currentStatus].length === 0;
-  const statusOptions: AppointmentStatus[] = currentStatus ? [currentStatus, ...APPOINTMENT_TRANSITIONS[currentStatus]] : [];
+
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { mode: "existing", visitorId: "", visitor: emptyVisitor, hostId: "", purpose: "", scheduledLocal: "" },
+  });
+  const submitting = form.formState.isSubmitting;
+  const mode = useWatch({ control: form.control, name: "mode" });
+  const hostId = useWatch({ control: form.control, name: "hostId" });
 
   // Prefill when opening
   useEffect(() => {
     if (!isOpen) return;
-    setErrors({});
     if (editingAppointment) {
       const v = editingAppointment.visitorId;
       const h = editingAppointment.hostId;
-      setFormData({
+      form.reset({
+        mode: "existing",
         visitorId: v?.id ?? "",
+        visitor: emptyVisitor,
         hostId: h?.id ?? "",
         purpose: editingAppointment.purpose,
-        scheduledAt: editingAppointment.scheduledAt,
-        status: editingAppointment.status,
+        scheduledLocal: toZonedInputValue(editingAppointment.scheduledAt, timezone),
       });
-      setScheduledLocal(toZonedInputValue(editingAppointment.scheduledAt, timezone));
       setVisitorOption(v ? { value: v.id, label: visitorLabel(v), description: v.email } : null);
       setHostOption(h ? { value: h.id, label: h.name, description: h.email } : null);
     } else {
-      setFormData({ ...emptyForm, hostId: isHost && user ? user.id : "" });
-      setScheduledLocal("");
+      const self = user ? { value: user.id, label: user.name, description: user.email } : null;
+      form.reset({
+        mode: isHost ? "new" : "existing",
+        visitorId: "",
+        visitor: emptyVisitor,
+        hostId: isHost && user ? user.id : "",
+        purpose: "",
+        scheduledLocal: "",
+      });
       setVisitorOption(null);
-      setHostOption(isHost && user ? { value: user.id, label: user.name, description: user.email } : null);
+      setHostOption(isHost ? self : null);
     }
-  }, [isOpen, editingAppointment, user, isHost, timezone]);
-
-  const handleChange = (key: keyof AppointmentFormData, value: string) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
+  }, [isOpen, editingAppointment, user, isHost, timezone, form]);
 
   const fetchVisitors = useCallback(async (search: string): Promise<ComboOption[]> => {
     const { items } = await visitorsService.getAll({ search, limit: 10, sortColumn: "fullname", sortOrder: "asc" });
@@ -96,143 +139,173 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
     return items.map((u) => ({ value: u.id, label: u.name, description: u.email }));
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const nextErrors: typeof errors = {};
-    if (!formData.visitorId) nextErrors.visitorId = "Select a visitor";
-    if (!formData.hostId) nextErrors.hostId = "Select a host";
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-    onSave({ ...formData, scheduledAt: zonedInputToUtcIso(scheduledLocal, timezone) });
+  const onSubmit = async (values: Values) => {
+    const common = {
+      hostId: values.hostId,
+      purpose: values.purpose.trim(),
+      scheduledAt: zonedInputToUtcIso(values.scheduledLocal, timezone),
+    };
+    await onSave(
+      values.mode === "new" && !isEdit
+        ? { ...common, visitor: toVisitorInput(values.visitor) }
+        : { ...common, visitorId: values.visitorId },
+    );
   };
+
+  const selfBooking = !!user && hostId === user.id;
+  const bookingHint = isEdit
+    ? null
+    : !hostId
+      ? null
+      : selfBooking
+        ? "You're the host, so it's approved right away and the visitor is emailed their check-in QR code."
+        : `${hostOption?.label ?? "The host"} will be asked to approve it.`;
 
   return (
     <Dialog open={isOpen} onOpenChange={onCancel}>
-      <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{editingAppointment ? "Edit Appointment" : "Create New Appointment"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit Appointment" : "Book an Appointment"}</DialogTitle>
+          {isClosed && (
+            <DialogDescription>This appointment is {status} and can no longer be changed.</DialogDescription>
+          )}
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Visitor (server-side search) */}
-          <div>
-            <label htmlFor="appointment-visitor" className="mb-1 block text-sm font-medium">
-              Visitor
-            </label>
-            <AsyncCombobox
-              id="appointment-visitor"
-              queryKey="visitor-options"
-              fetchOptions={fetchVisitors}
-              value={formData.visitorId}
-              selected={visitorOption}
-              onChange={(option) => {
-                setVisitorOption(option);
-                handleChange("visitorId", option?.value ?? "");
-              }}
-              placeholder="Select a visitor"
-              searchPlaceholder="Search by name, email or company..."
-              emptyText="No visitors found."
-              invalid={!!errors.visitorId}
-              disabled={isHost}
-            />
-            {errors.visitorId && <p className="mt-1 text-sm text-destructive">{errors.visitorId}</p>}
-          </div>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <fieldset disabled={isClosed} className="space-y-4">
+              {/* Visitor: pick one, or enter a new one */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium">Visitor</span>
+                  {!isEdit && !isHost && (
+                    <Tabs value={mode} onValueChange={(v) => form.setValue("mode", v as VisitorMode)}>
+                      <TabsList className="h-8">
+                        <TabsTrigger value="existing" className="text-xs">
+                          Existing
+                        </TabsTrigger>
+                        <TabsTrigger value="new" className="text-xs">
+                          New visitor
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  )}
+                </div>
 
-          {/* Host */}
-          <div>
-            <label htmlFor="appointment-host" className="mb-1 block text-sm font-medium">
-              Host
-            </label>
-            <AsyncCombobox
-              id="appointment-host"
-              queryKey="host-options"
-              fetchOptions={fetchHosts}
-              value={formData.hostId ?? ""}
-              selected={hostOption}
-              onChange={(option) => {
-                setHostOption(option);
-                handleChange("hostId", option?.value ?? "");
-              }}
-              placeholder="Select a host"
-              searchPlaceholder="Search by name or email..."
-              emptyText="No hosts found."
-              invalid={!!errors.hostId}
-              disabled={isHost}
-            />
-            {errors.hostId && <p className="mt-1 text-sm text-destructive">{errors.hostId}</p>}
-          </div>
+                {mode === "new" ? (
+                  <>
+                    <VisitorFields prefix="visitor" compact />
+                    <p className="text-xs text-muted-foreground">
+                      If a visitor with this email or phone already exists, they're reused.
+                    </p>
+                  </>
+                ) : (
+                  <FormField
+                    control={form.control}
+                    name="visitorId"
+                    render={({ field, fieldState }) => (
+                      <FormItem>
+                        <AsyncCombobox
+                          id="appointment-visitor"
+                          queryKey="visitor-options"
+                          fetchOptions={fetchVisitors}
+                          value={field.value}
+                          selected={visitorOption}
+                          onChange={(option) => {
+                            setVisitorOption(option);
+                            field.onChange(option?.value ?? "");
+                          }}
+                          placeholder="Select a visitor"
+                          searchPlaceholder="Search by name, email or company..."
+                          emptyText="No visitors found."
+                          invalid={!!fieldState.error}
+                          disabled={isHost || isClosed}
+                        />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
 
-          {/* Purpose */}
-          <div>
-            <label htmlFor="appointment-purpose" className="mb-1 block text-sm font-medium">
-              Purpose
-            </label>
-            <Input
-              id="appointment-purpose"
-              type="text"
-              value={formData.purpose}
-              onChange={(e) => handleChange("purpose", e.target.value)}
-              placeholder="Enter purpose of visit"
-              maxLength={200}
-              required
-            />
-          </div>
+              {/* Host */}
+              <FormField
+                control={form.control}
+                name="hostId"
+                render={({ field, fieldState }) => (
+                  <FormItem>
+                    <FormLabel htmlFor="appointment-host">Host</FormLabel>
+                    <AsyncCombobox
+                      id="appointment-host"
+                      queryKey="host-options"
+                      fetchOptions={fetchHosts}
+                      value={field.value}
+                      selected={hostOption}
+                      onChange={(option) => {
+                        setHostOption(option);
+                        field.onChange(option?.value ?? "");
+                      }}
+                      placeholder="Select a host"
+                      searchPlaceholder="Search by name or email..."
+                      emptyText="No hosts found."
+                      invalid={!!fieldState.error}
+                      disabled={hostLocked || isClosed}
+                    />
+                    {bookingHint && <FormDescription>{bookingHint}</FormDescription>}
+                    {isEdit && status === "approved" && !isHost && (
+                      <FormDescription>To change the host, cancel this appointment and book a new one.</FormDescription>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-          {/* Scheduled time, in the site's time zone */}
-          <div>
-            <label htmlFor="appointment-date" className="mb-1 block text-sm font-medium">
-              Date and time
-            </label>
-            <Input
-              id="appointment-date"
-              type="datetime-local"
-              value={scheduledLocal}
-              onChange={(e) => setScheduledLocal(e.target.value)}
-              required
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Site time ({timezone}, {zoneLabel(timezone)})
-            </p>
-          </div>
+              <FormField
+                control={form.control}
+                name="purpose"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Purpose</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Enter purpose of visit" maxLength={200} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-          {/* Status (only on edit) */}
-          {editingAppointment && (
-            <div>
-              <label className="mb-1 block text-sm font-medium">Status</label>
-              <Select
-                value={formData.status}
-                onValueChange={(val) => handleChange("status", val as AppointmentStatus)}
-                disabled={isClosed}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {statusOptions.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {APPOINTMENT_STATUS_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {isClosed && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  This appointment is {currentStatus} and can no longer be changed.
-                </p>
+              {/* Scheduled time, in the site's time zone */}
+              <FormField
+                control={form.control}
+                name="scheduledLocal"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Date and time</FormLabel>
+                    <FormControl>
+                      <Input type="datetime-local" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      Site time ({timezone}, {zoneLabel(timezone)})
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </fieldset>
+
+            <DialogFooter className="mt-6 flex justify-end space-x-3">
+              <Button variant="outline" type="button" onClick={onCancel}>
+                {isClosed ? "Close" : "Cancel"}
+              </Button>
+              {!isClosed && (
+                <Button type="submit" className="flex items-center space-x-2" disabled={submitting}>
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  <span>{isEdit ? "Update" : "Book"}</span>
+                </Button>
               )}
-            </div>
-          )}
-
-          <DialogFooter className="mt-6 flex justify-end space-x-3">
-            <Button variant="outline" type="button" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button type="submit" className="flex items-center space-x-2" disabled={isClosed}>
-              <Save className="h-4 w-4" />
-              <span>{editingAppointment ? "Update" : "Save"}</span>
-            </Button>
-          </DialogFooter>
-        </form>
+            </DialogFooter>
+          </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
