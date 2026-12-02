@@ -4,7 +4,8 @@ import AdminTable, { Column } from "@/components/ui/AdminTable";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/utils/formatDate";
+import { formatDateInZone } from "@/lib/datetime";
+import { useSite } from "@/hooks/useSite";
 import type { Visitor } from "@/types/visitor.types";
 
 interface VisitorTableProps {
@@ -24,6 +25,7 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const { timezone } = useSite();
   const columns: Column[] = [
     {
       key: "fullname",
@@ -32,14 +34,14 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
       render: (_: any, row: Visitor) =>
         row.fullname || `${row.firstname} ${row.lastname}`,
     },
-    { key: "email", header: "Email", sortable: true },
+    { key: "email", header: "Email", sortable: true, render: (_: unknown, row: Visitor) => row.email || "-" },
     { key: "phone", header: "Phone", sortable: true },
     { key: "company", header: "Company", sortable: true },
     {
       key: "createdAt",
       header: "Created",
       sortable: true,
-      render: (_: any, row: Visitor) => formatDate(row.createdAt),
+      render: (_: any, row: Visitor) => formatDateInZone(row.createdAt, timezone),
     },
     {
       key: "actions",

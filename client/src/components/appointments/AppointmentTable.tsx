@@ -4,14 +4,24 @@ import AdminTable, { Column } from "@/components/ui/AdminTable";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/utils/formatDate";
-import type { Appointment } from "@/types/appointment.types";
+import { Badge } from "@/components/ui/badge";
+import { formatDateInZone, formatDateTime } from "@/lib/datetime";
+import { useSite } from "@/hooks/useSite";
+import { APPOINTMENT_STATUS_LABELS, type Appointment, type AppointmentStatus } from "@/types/appointment.types";
+import type { AppointmentSortColumn } from "@/services/appointments.service";
+
+const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "destructive" | "outline"> = {
+  pending: "secondary",
+  approved: "default",
+  declined: "destructive",
+  cancelled: "outline",
+};
 
 interface AppointmentTableProps {
   data: Appointment[];
-  sortColumn: keyof Appointment | "createdAt";
+  sortColumn: AppointmentSortColumn;
   sortDirection: "asc" | "desc";
-  onSort: (column: keyof Appointment | "createdAt") => void;
+  onSort: (column: AppointmentSortColumn) => void;
   onEdit: (data: Appointment) => void;
   /** Omit to hide the delete action (admins only). */
   onDelete?: (id: string) => void;
@@ -25,6 +35,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
   onEdit,
   onDelete,
 }) => {
+  const { timezone } = useSite();
   const columns: Column[] = [
     {
       key: "visitor",
@@ -38,7 +49,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       key: "visitorEmail",
       header: "Email",
       sortable: false,
-      render: (_: any, row: Appointment) => row.visitorId?.email,
+      render: (_: any, row: Appointment) => row.visitorId?.email || "-",
     },
     {
       key: "host",
@@ -59,23 +70,24 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       render: (_: any, row: Appointment) => row.purpose,
     },
     {
-      key: "visitDate",
-      header: "Visit Date",
+      key: "scheduledAt",
+      header: "Scheduled",
       sortable: true,
-      render: (_: any, row: Appointment) => formatDate(row.visitDate),
+      render: (_: any, row: Appointment) => formatDateTime(row.scheduledAt, timezone),
     },
     {
       key: "createdAt",
       header: "Created",
       sortable: true,
-      render: (_: any, row: Appointment) => formatDate(row.createdAt),
+      render: (_: any, row: Appointment) => formatDateInZone(row.createdAt, timezone),
     },
     {
       key: "status",
       header: "Status",
       sortable: true,
-      render: (_: any, row: Appointment) =>
-        row.status.charAt(0).toUpperCase() + row.status.slice(1),
+      render: (_: any, row: Appointment) => (
+        <Badge variant={STATUS_VARIANT[row.status]}>{APPOINTMENT_STATUS_LABELS[row.status] ?? row.status}</Badge>
+      ),
     },
     {
       key: "actions",
@@ -111,7 +123,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       data={data}
       sortColumn={sortColumn}
       sortDirection={sortDirection}
-      onSort={onSort}
+      onSort={(column) => onSort(column as AppointmentSortColumn)}
     />
   );
 };

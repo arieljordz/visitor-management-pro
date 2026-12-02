@@ -5,7 +5,7 @@ import type { Appointment, AppointmentFormData } from "@/types/appointment.types
 
 export type AppointmentSortColumn =
   | "createdAt"
-  | "visitDate"
+  | "scheduledAt"
   | "purpose"
   | "status"
   | "visitor"

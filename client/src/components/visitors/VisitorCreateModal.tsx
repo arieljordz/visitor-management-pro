@@ -74,9 +74,9 @@ const VisitorCreateModal: React.FC<VisitorCreateModalProps> = ({
     { key: "firstname", label: "First Name", type: "text", required: true },
     { key: "middlename", label: "Middle Name", type: "text", required: false },
     { key: "lastname", label: "Last Name", type: "text", required: true },
-    { key: "email", label: "Email", type: "email", required: true },
-    { key: "phone", label: "Phone", type: "text", required: true },
-    { key: "address", label: "Address", type: "text", required: true },
+    { key: "email", label: "Email", type: "email", required: false },
+    { key: "phone", label: "Phone", type: "text", required: false },
+    { key: "address", label: "Address", type: "text", required: false },
     { key: "company", label: "Company", type: "text", required: false },
   ];
 

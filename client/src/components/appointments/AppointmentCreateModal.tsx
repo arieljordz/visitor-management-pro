@@ -10,7 +10,15 @@ import AsyncCombobox, { type ComboOption } from "@/components/common/AsyncCombob
 import { useAuth } from "@/contexts/AuthContext";
 import visitorsService from "@/services/visitors.service";
 import usersService from "@/services/users.service";
-import type { Appointment, AppointmentFormData, AppointmentStatus } from "@/types/appointment.types";
+import {
+  APPOINTMENT_STATUS_LABELS,
+  APPOINTMENT_TRANSITIONS,
+  type Appointment,
+  type AppointmentFormData,
+  type AppointmentStatus,
+} from "@/types/appointment.types";
+import { useSite } from "@/hooks/useSite";
+import { toZonedInputValue, zonedInputToUtcIso, zoneLabel } from "@/lib/datetime";
 import type { Visitor } from "@/types/visitor.types";
 
 interface AppointmentCreateModalProps {
@@ -23,7 +31,7 @@ interface AppointmentCreateModalProps {
 const visitorLabel = (v: Pick<Visitor, "fullname" | "firstname" | "lastname">) =>
   v.fullname || [v.firstname, v.lastname].filter(Boolean).join(" ");
 
-const emptyForm: AppointmentFormData = { visitorId: "", hostId: "", purpose: "", visitDate: "", status: "pending" };
+const emptyForm: AppointmentFormData = { visitorId: "", hostId: "", purpose: "", scheduledAt: "", status: "pending" };
 
 const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   isOpen,
@@ -38,6 +46,12 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   const [visitorOption, setVisitorOption] = useState<ComboOption | null>(null);
   const [hostOption, setHostOption] = useState<ComboOption | null>(null);
   const [errors, setErrors] = useState<{ visitorId?: string; hostId?: string }>({});
+  // The date-time input works in the site's zone; it is converted to UTC on save.
+  const { timezone } = useSite();
+  const [scheduledLocal, setScheduledLocal] = useState("");
+  const currentStatus = editingAppointment?.status;
+  const isClosed = !!currentStatus && APPOINTMENT_TRANSITIONS[currentStatus].length === 0;
+  const statusOptions: AppointmentStatus[] = currentStatus ? [currentStatus, ...APPOINTMENT_TRANSITIONS[currentStatus]] : [];
 
   // Prefill when opening
   useEffect(() => {
@@ -50,17 +64,19 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
         visitorId: v?.id ?? "",
         hostId: h?.id ?? "",
         purpose: editingAppointment.purpose,
-        visitDate: editingAppointment.visitDate.split("T")[0],
+        scheduledAt: editingAppointment.scheduledAt,
         status: editingAppointment.status,
       });
+      setScheduledLocal(toZonedInputValue(editingAppointment.scheduledAt, timezone));
       setVisitorOption(v ? { value: v.id, label: visitorLabel(v), description: v.email } : null);
       setHostOption(h ? { value: h.id, label: h.name, description: h.email } : null);
     } else {
       setFormData({ ...emptyForm, hostId: isHost && user ? user.id : "" });
+      setScheduledLocal("");
       setVisitorOption(null);
       setHostOption(isHost && user ? { value: user.id, label: user.name, description: user.email } : null);
     }
-  }, [isOpen, editingAppointment, user, isHost]);
+  }, [isOpen, editingAppointment, user, isHost, timezone]);
 
   const handleChange = (key: keyof AppointmentFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -87,7 +103,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
     if (!formData.hostId) nextErrors.hostId = "Select a host";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    onSave(formData);
+    onSave({ ...formData, scheduledAt: zonedInputToUtcIso(scheduledLocal, timezone) });
   };
 
   return (
@@ -162,18 +178,21 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
             />
           </div>
 
-          {/* Visit Date */}
+          {/* Scheduled time, in the site's time zone */}
           <div>
             <label htmlFor="appointment-date" className="mb-1 block text-sm font-medium">
-              Visit Date
+              Date and time
             </label>
             <Input
               id="appointment-date"
-              type="date"
-              value={formData.visitDate}
-              onChange={(e) => handleChange("visitDate", e.target.value)}
+              type="datetime-local"
+              value={scheduledLocal}
+              onChange={(e) => setScheduledLocal(e.target.value)}
               required
             />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Site time ({timezone}, {zoneLabel(timezone)})
+            </p>
           </div>
 
           {/* Status (only on edit) */}
@@ -183,16 +202,24 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
               <Select
                 value={formData.status}
                 onValueChange={(val) => handleChange("status", val as AppointmentStatus)}
+                disabled={isClosed}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="declined">Declined</SelectItem>
+                  {statusOptions.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {APPOINTMENT_STATUS_LABELS[s]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              {isClosed && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  This appointment is {currentStatus} and can no longer be changed.
+                </p>
+              )}
             </div>
           )}
 
@@ -200,7 +227,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
             <Button variant="outline" type="button" onClick={onCancel}>
               Cancel
             </Button>
-            <Button type="submit" className="flex items-center space-x-2">
+            <Button type="submit" className="flex items-center space-x-2" disabled={isClosed}>
               <Save className="h-4 w-4" />
               <span>{editingAppointment ? "Update" : "Save"}</span>
             </Button>
