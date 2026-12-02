@@ -1,174 +1,99 @@
 // middleware/error.middleware.ts
 import { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
+import { logger } from "../utils/logger";
+
+export interface FieldError {
+  field: string;
+  message: string;
+}
 
 // Custom Error Class
 export class AppError extends Error {
   public statusCode: number;
   public isOperational: boolean;
+  public errors?: FieldError[];
 
-  constructor(message: string, statusCode: number) {
+  constructor(message: string, statusCode: number, errors?: FieldError[]) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = true;
+    this.errors = errors;
 
     Error.captureStackTrace(this, this.constructor);
   }
 }
 
-// Error Response Interface
+// Error response shape: { success: false, message, errors? }
 interface ErrorResponse {
   success: false;
-  error: string;
   message: string;
-  stack?: string;
+  errors?: FieldError[];
 }
 
 // MongoDB Cast Error Handler
-const handleCastErrorDB = (err: mongoose.Error.CastError): AppError => {
-  const message = `Invalid ${err.path}: ${err.value}`;
-  return new AppError(message, 400);
-};
+const handleCastErrorDB = (err: mongoose.Error.CastError): AppError =>
+  new AppError(`Invalid ${err.path}`, 400);
 
-// MongoDB Duplicate Field Error Handler
-const handleDuplicateFieldsDB = (err: any): AppError => {
-  const duplicateField = Object.keys(err.keyValue)[0];
-  const duplicateValue = err.keyValue[duplicateField];
-  const message = `${duplicateField.charAt(0).toUpperCase() + duplicateField.slice(1)} '${duplicateValue}' already exists`;
-  return new AppError(message, 400);
+// MongoDB Duplicate Field Error Handler (do not echo the value back: it may be personal data)
+const handleDuplicateFieldsDB = (err: { keyValue?: Record<string, unknown> }): AppError => {
+  const field = Object.keys(err.keyValue ?? {})[0] ?? "Value";
+  return new AppError(`${field.charAt(0).toUpperCase() + field.slice(1)} already exists`, 409, [
+    { field, message: "Already exists" },
+  ]);
 };
 
 // MongoDB Validation Error Handler
 const handleValidationErrorDB = (err: mongoose.Error.ValidationError): AppError => {
-  const errors = Object.values(err.errors).map((val) => val.message);
-  const message = `Invalid input data: ${errors.join(". ")}`;
-  return new AppError(message, 400);
+  const errors = Object.values(err.errors).map((val) => ({ field: val.path, message: val.message }));
+  return new AppError("Validation failed", 400, errors);
 };
 
-// JWT Error Handlers
-const handleJWTError = (): AppError =>
-  new AppError("Invalid token. Please log in again", 401);
+// Normalise any thrown value into an AppError
+const normalise = (err: any): AppError => {
+  if (err instanceof AppError) return err;
+  if (err instanceof mongoose.Error.CastError) return handleCastErrorDB(err);
+  if (err?.code === 11000) return handleDuplicateFieldsDB(err);
+  if (err instanceof mongoose.Error.ValidationError) return handleValidationErrorDB(err);
+  if (err?.name === "JsonWebTokenError") return new AppError("Invalid token. Please log in again", 401);
+  if (err?.name === "TokenExpiredError") return new AppError("Your token has expired. Please log in again", 401);
+  if (err?.type === "entity.parse.failed") return new AppError("Invalid JSON format", 400);
+  if (err?.status === 429) return new AppError("Too many requests, please try again later", 429);
 
-const handleJWTExpiredError = (): AppError =>
-  new AppError("Your token has expired. Please log in again", 401);
-
-// Send Error Response in Development
-const sendErrorDev = (err: AppError, res: Response): void => {
-  const errorResponse: ErrorResponse = {
-    success: false,
-    error: err.name,
-    message: err.message,
-    stack: err.stack,
-  };
-
-  res.status(err.statusCode || 500).json(errorResponse);
-};
-
-// Send Error Response in Production
-const sendErrorProd = (err: AppError, res: Response): void => {
-  if (err.isOperational) {
-    const errorResponse: ErrorResponse = {
-      success: false,
-      error: "Error",
-      message: err.message,
-    };
-
-    res.status(err.statusCode).json(errorResponse);
-  } else {
-    console.error("ERROR 💥:", err);
-
-    const errorResponse: ErrorResponse = {
-      success: false,
-      error: "Error",
-      message: "Something went wrong!",
-    };
-
-    res.status(500).json(errorResponse);
-  }
+  const unknown = new AppError("Something went wrong", 500);
+  unknown.isOperational = false;
+  return unknown;
 };
 
 // Main Error Handling Middleware
-const errorHandler = (
-  err: any,
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void => {
-  let error: any = err;
+const errorHandler = (err: any, req: Request, res: Response, _next: NextFunction): void => {
+  const error = normalise(err);
 
-  // Log error to console for debugging
-  console.error("Error Handler:", {
-    name: err.name,
-    message: err.message,
-    stack: err.stack,
-  });
-
-  // Set default status code if not set
-  if (!error.statusCode) {
-    error.statusCode = 500;
+  if (error.statusCode >= 500) {
+    logger.error("Unhandled error", {
+      method: req.method,
+      path: req.path, // path only: query strings may carry personal data
+      name: err?.name,
+      message: err?.message,
+      stack: process.env.NODE_ENV === "production" ? undefined : err?.stack,
+    });
   }
 
-  // Mongoose bad ObjectId (CastError)
-  if (err instanceof mongoose.Error.CastError) {
-    error = handleCastErrorDB(err);
-  }
+  const body: ErrorResponse = { success: false, message: error.message };
+  if (error.errors?.length) body.errors = error.errors;
 
-  // Mongoose duplicate key error (E11000)
-  if (err.code === 11000) {
-    error = handleDuplicateFieldsDB(err);
-  }
-
-  // Mongoose validation error
-  if (err instanceof mongoose.Error.ValidationError) {
-    error = handleValidationErrorDB(err);
-  }
-
-  // JWT invalid signature
-  if (err.name === "JsonWebTokenError") {
-    error = handleJWTError();
-  }
-
-  // JWT expired
-  if (err.name === "TokenExpiredError") {
-    error = handleJWTExpiredError();
-  }
-
-  // Express validator errors
-  if (err.errors && Array.isArray(err.errors)) {
-    const messages = err.errors.map((e: any) => e.msg);
-    error = new AppError(`Validation Error: ${messages.join(". ")}`, 400);
-  }
-
-  // Handle specific HTTP errors
-  if (err.type === "entity.parse.failed") {
-    error = new AppError("Invalid JSON format", 400);
-  }
-
-  if (err.code === "LIMIT_FILE_SIZE") {
-    error = new AppError("File too large", 400);
-  }
-
-  if (err.status === 429) {
-    error = new AppError("Too many requests, please try again later", 429);
-  }
-
-  // Send error response based on environment
-  if (process.env.NODE_ENV === "development") {
-    sendErrorDev(error, res);
-  } else {
-    sendErrorProd(error, res);
-  }
+  res.status(error.statusCode).json(body);
 };
 
 // 404 Not Found Handler
-const notFound = (req: Request, res: Response, next: NextFunction): void => {
-  const error = new AppError(`Not found - ${req.originalUrl}`, 404);
-  next(error);
+const notFound = (req: Request, _res: Response, next: NextFunction): void => {
+  next(new AppError(`Not found - ${req.method} ${req.path}`, 404));
 };
 
 // Async Error Handler Wrapper
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asyncHandler =
-  (fn: (req: Request, res: Response, next: NextFunction) => unknown) =>
+  (fn: (req: any, res: Response, next: NextFunction) => unknown) =>
   (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);
   };

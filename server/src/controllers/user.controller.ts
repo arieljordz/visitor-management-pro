@@ -1,383 +1,148 @@
 // controllers/user.controller.ts
+// Phase 2 replaces create with invites and moves this logic into a user service.
 import { Response, NextFunction } from "express";
 import { AppError, asyncHandler } from "../middleware/error.middleware";
-import User, { IUserDocument } from "../models/User.model";
-import type { IUser } from "../types/user.types";
+import User from "../models/User.model";
+import { buildPageMeta, escapeRegex, sendSuccess } from "../utils/helpers";
 import type { AuthRequest } from "../types/auth.types";
+import type { ListQuery } from "../utils/validators";
+
+const emailInUse = () => new AppError("Email already in use", 409, [{ field: "email", message: "Already in use" }]);
 
 // Get all users (Admin only)
-export const getAllUsers = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 10;
-    const skip = (page - 1) * limit;
+export const getAllUsers = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const q = req.query as unknown as ListQuery;
+  const term = q.search ?? q.q;
+  const rx = term ? { $regex: escapeRegex(term), $options: "i" } : undefined;
+  const filter = rx ? { $or: [{ name: rx }, { email: rx }] } : {};
 
-    const search = req.query.search as string;
-    const sortColumn = (req.query.sortColumn as string) || "createdAt";
-    const sortOrder = req.query.sortOrder === "asc" ? 1 : -1;
+  const [total, users] = await Promise.all([
+    User.countDocuments(filter),
+    User.find(filter)
+      .sort({ [q.sortColumn]: q.sortOrder === "asc" ? 1 : -1, _id: 1 })
+      .skip((q.page - 1) * q.limit)
+      .limit(q.limit),
+  ]);
 
-    const query: Record<string, any> = {};
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-      ];
-    }
-
-    const totalUsers = await User.countDocuments(query);
-
-    const users = await User.find(query)
-      .select("-password")
-      .sort({ [sortColumn]: sortOrder })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
-    const usersWithId = users.map((u) => ({
-      ...u,
-      id: u._id.toString(),
-    }));
-
-    const totalPages = Math.ceil(totalUsers / limit);
-
-    res.status(200).json({
-      success: true,
-      message: "Users retrieved successfully",
-      data: {
-        users: usersWithId,
-        pagination: {
-          currentPage: page,
-          totalPages,
-          totalUsers,
-          hasNextPage: page < totalPages,
-          hasPrevPage: page > 1,
-          limit,
-          sortColumn,
-          sortOrder: sortOrder === 1 ? "asc" : "desc",
-        },
-      },
-    });
-  }
-);
+  sendSuccess(res, users.map((u) => u.toJSON()), { meta: buildPageMeta(q.page, q.limit, total) });
+});
 
 // Get user by ID
-export const getUserById = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const { id } = req.params;
-
-    const user = await User.findById(id).select("-password");
-
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "User retrieved successfully",
-      data: { user },
-    });
-  }
-);
+export const getUserById = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const user = await User.findById(req.params.id);
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, user);
+});
 
 // Get current user profile
-export const getProfile = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const userId = req.user?.id;
+export const getProfile = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const user = await User.findById(req.user!.id);
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, user);
+});
 
-    const user = await User.findById(userId).select("-password");
+// Update current user profile (body already whitelisted by updateProfileSchema)
+export const updateProfile = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const userId = req.user!.id;
+  const { email } = req.body;
 
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
+  if (email && (await User.exists({ email, _id: { $ne: userId } }))) return next(emailInUse());
 
-    res.status(200).json({
-      success: true,
-      message: "Profile retrieved successfully",
-      data: { user },
-    });
-  }
-);
-
-// Update current user profile
-export const updateProfile = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const userId = req.user?.id;
-    const { name, email, avatar } = req.body as Partial<IUser>;
-
-    const existingUser = await User.findById(userId);
-    if (!existingUser) {
-      return next(new AppError("User not found", 404));
-    }
-
-    if (email && email !== existingUser.email) {
-      const emailExists = await User.findOne({ email, _id: { $ne: userId } });
-      if (emailExists) {
-        return next(new AppError("Email already in use", 400));
-      }
-    }
-
-    const updateFields: Partial<IUser> = {};
-    if (name) updateFields.name = name;
-    if (email) updateFields.email = email;
-    if (avatar !== undefined) updateFields.avatar = avatar;
-
-    const user = await User.findByIdAndUpdate(userId, updateFields, {
-      new: true,
-      runValidators: true,
-    }).select("-password");
-
-    res.status(200).json({
-      success: true,
-      message: "Profile updated successfully",
-      data: { user },
-    });
-  }
-);
+  const user = await User.findByIdAndUpdate(userId, { $set: req.body }, { new: true, runValidators: true });
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, user, { message: "Profile updated successfully" });
+});
 
 // Change password
-export const changePassword = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const userId = req.user?.id;
-    const { currentPassword, newPassword, confirmNewPassword } = req.body;
+export const changePassword = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword || !confirmNewPassword) {
-      return next(new AppError("Please provide all required fields", 400));
-    }
-    if (newPassword !== confirmNewPassword) {
-      return next(new AppError("New passwords do not match", 400));
-    }
-    if (newPassword.length < 6) {
-      return next(
-        new AppError("New password must be at least 6 characters long", 400)
-      );
-    }
+  const user = await User.findById(req.user!.id).select("+password");
+  if (!user) return next(new AppError("User not found", 404));
 
-    const user = await User.findById(userId).select("+password");
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    const isCurrentPasswordCorrect =
-      await (user as IUserDocument).comparePassword(currentPassword);
-    if (!isCurrentPasswordCorrect) {
-      return next(new AppError("Current password is incorrect", 400));
-    }
-
-    user.password = newPassword;
-    await user.save();
-
-    res.status(200).json({
-      success: true,
-      message: "Password changed successfully",
-    });
+  if (!(await user.comparePassword(currentPassword))) {
+    return next(
+      new AppError("Current password is incorrect", 400, [{ field: "currentPassword", message: "Incorrect password" }]),
+    );
   }
-);
+
+  user.password = newPassword;
+  await user.save();
+
+  sendSuccess(res, null, { message: "Password changed successfully" });
+});
 
 // Create user (Admin only)
-export const createUser = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const { name, email, role, avatar } = req.body as Partial<IUser>;
+export const createUser = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const { name, email, role, avatar } = req.body;
 
-    if (!name || !email) {
-      return next(new AppError("Name and email are required", 400));
-    }
+  if (await User.exists({ email })) return next(emailInUse());
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return next(new AppError("Email already in use", 400));
-    }
+  // The temporary default password is removed in Phase 2 (invite flow).
+  const user = await User.create({ name, email, password: "P@ssw0rd", role, avatar });
 
-    const user = await User.create({
-      name,
-      email,
-      password: "P@ssw0rd",
-      role: role || "user",
-      avatar,
-    });
+  sendSuccess(res, user, { status: 201, message: "User created successfully" });
+});
 
-    res.status(201).json({
-      success: true,
-      message: "User created successfully",
-      data: { user },
-    });
+// Update user by ID (Admin only; body whitelisted by updateUserSchema, so no password)
+export const updateUser = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const { id } = req.params;
+
+  if (req.body.email && (await User.exists({ email: req.body.email, _id: { $ne: id } }))) {
+    return next(emailInUse());
   }
-);
 
-// Update user by ID (Admin only)
-export const updateUser = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const { id } = req.params;
-    const updates = req.body as Partial<IUser>;
-
-    if ((updates as any).password) {
-      return next(
-        new AppError("Password cannot be updated through this route", 400)
-      );
-    }
-
-    if (updates.email) {
-      const emailExists = await User.findOne({
-        email: updates.email,
-        _id: { $ne: id },
-      });
-      if (emailExists) {
-        return next(new AppError("Email already in use", 400));
-      }
-    }
-
-    const user = await User.findByIdAndUpdate(id, updates, {
-      new: true,
-      runValidators: true,
-    }).select("-password");
-
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "User updated successfully",
-      data: { user },
-    });
-  }
-);
+  const user = await User.findByIdAndUpdate(id, { $set: req.body }, { new: true, runValidators: true });
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, user, { message: "User updated successfully" });
+});
 
 // Delete current user account
-export const deleteAccount = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const userId = req.user?.id;
-    const { password } = req.body;
+export const deleteAccount = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const user = await User.findById(req.user!.id).select("+password");
+  if (!user) return next(new AppError("User not found", 404));
 
-    if (!password) {
-      return next(
-        new AppError("Please provide your password to confirm deletion", 400)
-      );
-    }
-
-    const user = await User.findById(userId).select("+password");
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    const isPasswordCorrect =
-      await (user as IUserDocument).comparePassword(password);
-    if (!isPasswordCorrect) {
-      return next(new AppError("Incorrect password", 400));
-    }
-
-    await User.findByIdAndDelete(userId);
-
-    res.status(200).json({
-      success: true,
-      message: "Account deleted successfully",
-    });
+  if (!(await user.comparePassword(req.body.password))) {
+    return next(new AppError("Incorrect password", 400, [{ field: "password", message: "Incorrect password" }]));
   }
-);
+
+  await user.deleteOne();
+  sendSuccess(res, null, { message: "Account deleted successfully" });
+});
 
 // Delete user by ID (Admin only)
-export const deleteUser = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const { id } = req.params;
-
-    const user = await User.findByIdAndDelete(id);
-
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "User deleted successfully",
-    });
-  }
-);
+export const deleteUser = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const user = await User.findByIdAndDelete(req.params.id);
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, null, { message: "User deleted successfully" });
+});
 
 // Get user statistics (Admin only)
-export const getUserStats = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const stats = await User.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalUsers: { $sum: 1 },
-          totalAdmins: {
-            $sum: { $cond: [{ $eq: ["$role", "admin"] }, 1, 0] },
-          },
-          totalRegularUsers: {
-            $sum: { $cond: [{ $eq: ["$role", "user"] }, 1, 0] },
-          },
-          verifiedUsers: {
-            $sum: { $cond: [{ $eq: ["$isEmailVerified", true] }, 1, 0] },
-          },
-          unverifiedUsers: {
-            $sum: { $cond: [{ $eq: ["$isEmailVerified", false] }, 1, 0] },
-          },
-        },
+export const getUserStats = asyncHandler(async (_req: AuthRequest, res: Response) => {
+  const [overview] = await User.aggregate([
+    {
+      $group: {
+        _id: null,
+        totalUsers: { $sum: 1 },
+        totalAdmins: { $sum: { $cond: [{ $eq: ["$role", "admin"] }, 1, 0] } },
+        totalRegularUsers: { $sum: { $cond: [{ $eq: ["$role", "user"] }, 1, 0] } },
+        verifiedUsers: { $sum: { $cond: [{ $eq: ["$isEmailVerified", true] }, 1, 0] } },
+        unverifiedUsers: { $sum: { $cond: [{ $eq: ["$isEmailVerified", false] }, 1, 0] } },
       },
-    ]);
+    },
+    { $project: { _id: 0 } },
+  ]);
 
-    const monthlyStats = await User.aggregate([
-      {
-        $match: {
-          createdAt: {
-            $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-          },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: "$createdAt" },
-            month: { $month: "$createdAt" },
-            day: { $dayOfMonth: "$createdAt" },
-          },
-          count: { $sum: 1 },
-        },
-      },
-      { $sort: { "_id.year": 1, "_id.month": 1, "_id.day": 1 } },
-    ]);
-
-    res.status(200).json({
-      success: true,
-      message: "User statistics retrieved successfully",
-      data: {
-        overview: stats[0] || {
-          totalUsers: 0,
-          totalAdmins: 0,
-          totalRegularUsers: 0,
-          verifiedUsers: 0,
-          unverifiedUsers: 0,
-        },
-        monthlyRegistrations: monthlyStats,
-      },
-    });
-  }
-);
+  sendSuccess(res, {
+    overview: overview ?? { totalUsers: 0, totalAdmins: 0, totalRegularUsers: 0, verifiedUsers: 0, unverifiedUsers: 0 },
+  });
+});
 
 // Toggle user status (Admin only)
-export const toggleUserStatus = asyncHandler(
-  async (req: AuthRequest, res: Response, next: NextFunction) => {
-    const { id } = req.params;
-    const { isActive } = req.body;
-
-    if (typeof isActive !== "boolean") {
-      return next(new AppError("Please provide a valid status", 400));
-    }
-
-    const user = await User.findByIdAndUpdate(
-      id,
-      { isActive },
-      { new: true, runValidators: true }
-    ).select("-password");
-
-    if (!user) {
-      return next(new AppError("User not found", 404));
-    }
-
-    res.status(200).json({
-      success: true,
-      message: `User ${isActive ? "activated" : "deactivated"} successfully`,
-      data: { user },
-    });
-  }
-);
+// The User model gets `isActive` in Phase 2; until then the flag is accepted but not stored.
+export const toggleUserStatus = asyncHandler(async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const { isActive } = req.body;
+  const user = await User.findByIdAndUpdate(req.params.id, { $set: { isActive } }, { new: true, runValidators: true });
+  if (!user) return next(new AppError("User not found", 404));
+  sendSuccess(res, user, { message: `User ${isActive ? "activated" : "deactivated"} successfully` });
+});

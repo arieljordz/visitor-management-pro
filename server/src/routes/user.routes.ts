@@ -1,5 +1,5 @@
 // routes/user.routes.ts
-import express from 'express';
+import express from "express";
 import {
   getAllUsers,
   getUserById,
@@ -11,34 +11,40 @@ import {
   deleteUser,
   getUserStats,
   toggleUserStatus,
-  createUser, // ⬅️ import createUser
-} from '../controllers/user.controller';
-import { protect, restrictTo } from '../middleware/auth.middleware';
-import { validateUpdateProfile, validateChangePassword } from '../middleware/validation.middleware';
+  createUser,
+} from "../controllers/user.controller";
+import { protect, restrictTo } from "../middleware/auth.middleware";
+import { validate } from "../middleware/validate.middleware";
+import {
+  changePasswordSchema,
+  createUserSchema,
+  deleteAccountSchema,
+  listUsersSchema,
+  toggleStatusSchema,
+  updateProfileSchema,
+  updateUserSchema,
+  userIdSchema,
+} from "../schemas/user.schemas";
 
 const router = express.Router();
 
-// Public routes (if any)
-// router.get('/public-profile/:id', getUserById); // For public profiles
-
-// Protected routes (require authentication)
-router.use(protect); // All routes below require authentication
+router.use(protect);
 
 // Current user routes
-router.get('/profile', getProfile);
-router.patch('/profile', validateUpdateProfile, updateProfile);
-router.patch('/change-password', validateChangePassword, changePassword);
-router.delete('/account', deleteAccount);
+router.get("/profile", getProfile);
+router.patch("/profile", validate(updateProfileSchema), updateProfile);
+router.patch("/change-password", validate(changePasswordSchema), changePassword);
+router.delete("/account", validate(deleteAccountSchema), deleteAccount);
 
 // Admin only routes
-router.use(restrictTo('admin')); // All routes below require admin role
+router.use(restrictTo("admin"));
 
-router.post('/', createUser); // ⬅️ Create new user (Admin only)
-router.get('/', getAllUsers);
-router.get('/stats', getUserStats);
-router.get('/:id', getUserById);
-router.put('/:id', updateUser);
-router.delete('/:id', deleteUser);
-router.patch('/:id/toggle-status', toggleUserStatus);
+router.post("/", validate(createUserSchema), createUser);
+router.get("/", validate(listUsersSchema), getAllUsers);
+router.get("/stats", getUserStats);
+router.get("/:id", validate(userIdSchema), getUserById);
+router.put("/:id", validate(updateUserSchema), updateUser);
+router.delete("/:id", validate(userIdSchema), deleteUser);
+router.patch("/:id/toggle-status", validate(toggleStatusSchema), toggleUserStatus);
 
 export default router;
