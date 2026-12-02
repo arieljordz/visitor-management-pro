@@ -11,7 +11,8 @@
     "clean": "rimraf dist",
     "prebuild": "npm run clean",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed": "ts-node src/scripts/seed.ts"
   },
   "keywords": [],
   "author": "",
