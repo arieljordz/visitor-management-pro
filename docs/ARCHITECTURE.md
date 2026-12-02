@@ -55,7 +55,9 @@ Two independent apps, no workspaces:
 - Layering: `routes → middleware (auth, role, validate) → controllers (thin) → services (business logic) → models`.
 - Validation: **zod** schemas per endpoint via a `validate(schema)` middleware. (Replace express-validator when touching a route.)
 - Errors: one error handler returning `{ success: false, message, errors? }`. Successful responses are `{ success: true, data, meta? }`.
-- Pagination: `?page=&limit=` → `meta: { page, limit, total, totalPages }` (one field name everywhere; the client reads `meta.total`).
+- Pagination: `?page=&limit=` → `meta: { page, limit, total, totalPages }` (one field name everywhere; the client reads `meta.total`). Lists return the array as `data`; list endpoints also take `search` (or `q`), `sortColumn` (whitelisted per resource) and `sortOrder=asc|desc`. Single resources return the object as `data`; auth endpoints return `data: { accessToken?, user }`.
+- Validation errors: `400` with `errors: [{ field, message }]`, where `field` is prefixed with `body.`, `query.` or `params.`. Duplicate keys return `409`.
+- Schemas live in `src/schemas/*.schemas.ts`; `validate()` replaces `req.body/query/params` with the parsed values, so unknown body fields are stripped (this is how `PUT /appointments/:id` is whitelisted).
 - Config: `src/config/env.ts` parses and validates `process.env` with zod at startup and fails fast.
 - Logging: `src/utils/logger.ts` (pino or console wrapper); no `console.log` of env or tokens.
 - Jobs: `node-cron` in-process, started from `server.ts` (not in tests).
@@ -64,6 +66,8 @@ Two independent apps, no workspaces:
 
 **Env** (in `server/.env`, gitignored; documented in `server/.env.example`):
 `NODE_ENV, PORT, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
+
+`JWT_SECRET` and `JWT_REFRESH_SECRET` must be at least 32 characters. The legacy `CLIENT_URL` is read only when `CLIENT_URLS` is empty (kept so existing deployments keep working until their dashboards are updated); outside production, `http://localhost:8080` is always allowed.
 
 ## 4. Auth
 

@@ -28,17 +28,26 @@ Legend: `[ ]` todo · `[x]` done
 - The unused `VITE_GOOGLE_API_KEY` is kept only as a comment in the local `client/.env`; revoke it.
 
 ## Phase 1 — Fix the existing code and unify the API client
-- [ ] Server: `app.use(cookieParser())`, compression, `trust proxy`, `GET /api/health`, CORS allow-list from `CLIENT_URLS`
-- [ ] Server: fill in the empty `config/env.ts` (zod-validated env), `utils/logger.ts` and the error/response helpers; standard `{success,data,meta}` shape; pagination `meta.total`
-- [ ] Server: a `validate(zodSchema)` middleware; apply it to all existing write routes
-- [ ] Server: fix the appointment search on unpopulated refs (aggregate with `$lookup`, or look up visitor ids first); whitelist `PUT /appointments/:id` fields
-- [ ] Client: one `src/lib/api.ts` (base URL, Bearer, a single 401 → refresh → retry, typed errors); refactor all `services/*.ts` onto it
-- [ ] Client: fix the endpoint mismatches (change password, delete account, toggle status bodies) and read `meta.total` for list totals
-- [ ] Client: replace react-toastify with sonner; remove the "AdminLTE" footer and the hardcoded header notifications
-- [ ] Client: appointment form uses an async searchable visitor picker (not the first page only) and a host picker
-- [ ] Tests: Supertest for auth login/refresh/logout and the visitors CRUD
+- [x] Server: `app.use(cookieParser())`, compression, `trust proxy`, `GET /api/health`, CORS allow-list from `CLIENT_URLS`
+- [x] Server: fill in the empty `config/env.ts` (zod-validated env), `utils/logger.ts` and the error/response helpers; standard `{success,data,meta}` shape; pagination `meta.total`
+- [x] Server: a `validate(zodSchema)` middleware; apply it to all existing write routes
+- [x] Server: fix the appointment search on unpopulated refs (aggregate with `$lookup`, or look up visitor ids first); whitelist `PUT /appointments/:id` fields
+- [x] Client: one `src/lib/api.ts` (base URL, Bearer, a single 401 → refresh → retry, typed errors); refactor all `services/*.ts` onto it
+- [x] Client: fix the endpoint mismatches (change password, delete account, toggle status bodies) and read `meta.total` for list totals
+- [x] Client: replace react-toastify with sonner; remove the "AdminLTE" footer and the hardcoded header notifications
+- [x] Client: appointment form uses an async searchable visitor picker (not the first page only) and a host picker
+- [x] Tests: Supertest for auth login/refresh/logout and the visitors CRUD
 
 **Acceptance:** login survives a page reload (refresh works) · list totals are correct · appointment search returns matches · all tests pass.
+
+**Notes (Phase 1, 2026-12-02):**
+- Verified in the browser against a throwaway in-memory MongoDB with demo data: a reload with no stored token restores the session through `/auth/refresh`; visitor totals read 12 of 12; appointment search finds a visitor past the first page; the visitor picker finds the 12th visitor and the save shows a sonner toast.
+- Fixed on the way: on a full page load, route guards redirected to `/login` before the session was restored, so a reload always landed on `/dashboard`. Auth now starts in `loading`, and the login page returns users to the page they came from.
+- Left for Phase 2: the access token is still in `localStorage` (behind `getAccessToken/setAccessToken` in `lib/api.ts`); the refresh cookie is still `sameSite=strict` on path `/`; `toggle-status` accepts `{ isActive }` but the User model has no `isActive` yet; the user controller still holds its logic (no user service); the Settings cards are not wired.
+- Left for Phase 4: the appointment and visitor forms still use `useState` (react-hook-form + zod is a Phase 4 item).
+- `GET /visitors/stats` and `GET /appointments/stats` no longer return the unused `monthlyRegistrations`.
+- The legacy `CLIENT_URL` still works as a CORS fallback; switch the Render dashboard to `CLIENT_URLS` before Phase 7.
+- Lint: the server has 0 errors; the client is down from 45 to 28 errors, all `any` in files Phase 1 did not otherwise change (tables, `useSearch`, `Sidebar`).
 
 ## Phase 2 — Roles, auth and invites
 - [ ] User model: roles `admin|receptionist|host`, `isActive`, `tokenVersion`, `siteId` (nullable until Phase 3), `lastLoginAt`; `UserToken` model
