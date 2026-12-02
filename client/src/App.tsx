@@ -1,17 +1,24 @@
 // App.tsx
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import { ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 import AppLayout from "@/components/layout/AppLayout";
 import AppRoutes from "@/routes/AppRoutes";
+import { ApiError } from "@/lib/api";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Do not retry client errors (401/403/404/validation); retry network/server errors once.
+      retry: (failureCount, error) =>
+        !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 // ---------------- App ----------------
 const App: React.FC = () => {
@@ -20,13 +27,11 @@ const App: React.FC = () => {
       <AuthProvider>
         <ThemeProvider>
           <TooltipProvider>
-            <Toaster />
-            <Sonner />
+            <Toaster position="bottom-right" richColors closeButton />
             <BrowserRouter>
               <AppLayout>
                 <AppRoutes />
               </AppLayout>
-              <ToastContainer position="bottom-right" autoClose={3000} />
             </BrowserRouter>
           </TooltipProvider>
         </ThemeProvider>
