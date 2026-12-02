@@ -29,7 +29,7 @@ Two independent apps, no workspaces:
 | Forms | **react-hook-form + zod** (migrate existing forms when touched) |
 | Toasts | **sonner only** (remove react-toastify) |
 | HTTP | **one shared API client** `src/lib/api.ts`: base URL, Bearer header, one retry on 401 via `/api/auth/refresh`, typed errors. All `services/*.ts` use it. |
-| QR scan (webcam) | `html5-qrcode` (or equivalent) |
+| QR scan (webcam) | `html5-qrcode` 2.3.8, loaded on demand when the camera dialog opens (its own chunk). A USB/Bluetooth scanner needs nothing: it types into the front-desk box and presses Enter |
 | Tests | Vitest + Testing Library |
 
 **Env** (in `client/.env`, never `client/src/.env`):
@@ -42,7 +42,7 @@ Two independent apps, no workspaces:
 | `/dashboard` | all |
 | `/front-desk` (search/scan, check-in, walk-in) | admin, receptionist |
 | `/on-site` | admin, receptionist |
-| `/visits/:id/badge` (print view) | admin, receptionist |
+| `/visits/:id/badge` (print view; `?print=1` prints once the QR loads, then returns to `/front-desk`) | admin, receptionist |
 | `/appointments` | all (hosts see their own) |
 | `/visitors` | admin, receptionist |
 | `/reports` | admin, receptionist |
@@ -122,7 +122,13 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 
 **Visitor matching:** `findOrCreateVisitor` (visitor.service) matches at the same site by email (case-insensitive), then by phone digits; a match only fills in missing fields. Empty optional fields are omitted on create and cleared on update.
 
-**Time zones:** dates are stored in UTC. The client shows them in the site's `timezone` (`client/src/lib/datetime.ts`, `useSite`), and the appointment form converts a site-local date and time to UTC before sending `scheduledAt`.
+**Time zones:** dates are stored in UTC. The client shows them in the site's `timezone` (`client/src/lib/datetime.ts`, `useSite`), and the appointment form converts a site-local date and time to UTC before sending `scheduledAt`. On the server, "today" always means the site's day: `dayRangeInZone(date, timezone)` (`utils/timezone.ts`) gives its `[start, end)` as UTC instants and handles daylight-saving changes.
+
+**Front desk (frontDesk.service):**
+- **Lookup.** An exact `qrToken` match finds a visit in any status, so scanning a checked-in visitor's badge offers check-out. Otherwise the text is matched against visitor name, email, phone and company. It returns today's expected visits and everyone on site, plus matching visitors without such a visit, who can be started as a walk-in.
+- **Walk-in** finds or creates the visitor and creates `Visit(walk_in, checked_in)`. It is refused with `409` if that visitor is already checked in at the site.
+- **Check-in** (pre-registered or walk-in) emails the host (`hostArrival`) in the background.
+- **Badge** data exists only while the visit is `expected` or `checked_in`. It carries the name, company, host, date, site name, label size and the QR as a data URL, and no contact details.
 
 ## 6. API (all under `/api`)
 
@@ -138,11 +144,11 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 | `GET/POST /appointments` · `GET/PUT /appointments/:id` | all (scoped) | Hosts see and create their own only. List filters: `?status=`, `?hostId=`. Create takes either `{visitorId}` or `{visitor: {firstname, lastname, email?, phone?, company?, …}}` (find-or-create, see above), plus `hostId?`, `purpose` and `scheduledAt` (ISO date-time, UTC). `PUT` accepts only `visitorId`, `hostId`, `purpose`, `scheduledAt`. `GET /appointments/stats` is admin/receptionist; `DELETE` is admin-only |
 | `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | Receptionists get `403`; another host gets `404`. `/decline` takes an optional `{reason}` (max 300). An invalid transition is a `409` with `errors[0].field = "status"` |
 | `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
-| `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | |
-| `GET /visits/lookup?q=` | admin, receptionist | matches a QR token or a name/email/company |
-| `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | |
-| `POST /visits/walk-in` | admin, receptionist | find-or-create visitor, then check in |
-| `GET /visits/:id/badge` | admin, receptionist | badge data and QR data URL |
+| `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | On site: everyone `checked_in`, newest first. Expected today: `expected` visits in the site's day, earliest first. Both return visits with the visitor and host filled in |
+| `POST /visits/lookup` | admin, receptionist | Body `{q}` (1–200 chars). It is a `POST`, not `GET ?q=`, so tokens and names stay out of URLs and access logs. Returns `{match: "token" \| "search", visits, visitors}` (see Front desk above) |
+| `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | Follows the transitions; stamps `checkInAt/checkedInBy` or `checkOutAt/checkedOutBy`. An invalid move, or a second simultaneous one, is a `409` |
+| `POST /visits/walk-in` | admin, receptionist | Body: `{visitorId}` or `{visitor: {…}}`, plus `hostId` and `purpose`. Returns `201`. `409` if the visitor is already on site |
+| `GET /visits/:id/badge` | admin, receptionist | `{visitorName, company, hostName, purpose, date, siteName, timezone, labelSize, qr, status, type, visitId}`. `409` unless the visit is expected or checked in |
 | `GET /visits/export.csv` | admin, receptionist | same filters as `GET /visits` |
 | `GET /dashboard/summary` | all (scoped for hosts) | |
 | `GET/PATCH /sites/:id` | admin (GET: all) | non-admins can read only their own site; PATCH takes `name`, `address`, `timezone` (IANA, validated), `badgeLabelSize` |
@@ -156,7 +162,8 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. Appointment emails go through `services/appointmentNotifications.ts`, whose `notify(label, task)` runs them in the background and logs only the label and the error. Recipients:
 - `appointmentRequest`: the host;
 - `visitInvitation`: the visitor;
-- `appointmentDeclined`: whoever booked it.
+- `appointmentDeclined`: whoever booked it;
+- `hostArrival`: the host, on check-in (says "as a walk-in" for walk-ins). Sent from `services/frontDeskNotifications.ts`.
 
 Emails show times in the site's time zone.
 

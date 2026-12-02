@@ -119,15 +119,26 @@ Legend: `[ ]` todo · `[x]` done
 - Tests: server 150, client 34. Lint: server 0 errors; client 22 errors, all older `any`s (one fewer than before).
 
 ## Phase 5 — Front desk: check-in/out, badges, on-site list
-- [ ] `GET /visits/lookup?q=` (exact `qrToken` match first, then a text search over today's expected visits and visitors)
-- [ ] `/front-desk` page: one autofocused input (keyboard-wedge scanner and typing), a webcam scan button, a results list, a confirm-and-check-in action
-- [ ] Walk-in flow: find-or-create visitor, host picker, purpose → `POST /visits/walk-in`
-- [ ] Check-in emails the host (`hostArrival`); email failure does not fail the check-in
-- [ ] `/visits/:id/badge` print page with `@page` CSS for `4x3` and `62mm`; opened automatically after check-in
-- [ ] `/on-site` page: live list (React Query refetch every 15 s), check-out button; scanning a checked-in visitor's QR offers check-out
-- [ ] Tests: lookup by token and name, check-in/out transitions, walk-in creates visitor and visit
+- [x] `POST /visits/lookup` (exact `qrToken` match first, then a text search over today's expected visits and visitors). It was `GET ?q=` in the plan; see the notes.
+- [x] `/front-desk` page: one autofocused input (keyboard-wedge scanner and typing), a webcam scan button, a results list, a confirm-and-check-in action
+- [x] Walk-in flow: find-or-create visitor, host picker, purpose → `POST /visits/walk-in`
+- [x] Check-in emails the host (`hostArrival`); email failure does not fail the check-in
+- [x] `/visits/:id/badge` print page with `@page` CSS for `4x3` and `62mm`; opened automatically after check-in
+- [x] `/on-site` page: live list (React Query refetch every 15 s), check-out button; scanning a checked-in visitor's QR offers check-out
+- [x] Tests: lookup by token and name, check-in/out transitions, walk-in creates visitor and visit
 
 **Acceptance:** expected visitor → scan → confirm → badge prints in 3 actions or fewer · walk-in works · the on-site list updates after check-out.
+
+**Notes (Phase 5, 2026-12-03):**
+- Verified in the browser as the receptionist, against a throwaway in-memory MongoDB seeded with `npm run seed`. `window.print` was stubbed so the print dialog would not block the pane; the stub recorded the call and fired `afterprint`.
+  - **Expected visitor (Alice):** typing her token plus Enter (what a keyboard-wedge scanner sends) put focus on "Check in & print badge". Enter checked her in and opened the badge page, which printed once at 4×3 in and returned to the front desk. That is scan, confirm, print. Hugo got the "Alice Santos has arrived" email in the console.
+  - **Walk-in:** "Grace Lee" matched no one, so "Record a walk-in" opened with her name prefilled. Choosing a host and purpose checked her in and printed her badge.
+  - **On site:** checking out Felix took the list from 3 to 2. Scanning Alice's badge again offered "Check out", and Enter confirmed it.
+- **Not verified: webcam decoding.** The browser pane blocks the camera. The dialog loaded the scanner on demand and showed the "camera access was blocked" message. Try it on the front-desk machine.
+- **Deviation:** lookup is `POST /visits/lookup {q}`, not `GET ?q=`. A token or a name in the URL would end up in hosting access logs (CLAUDE.md: no personal data in URLs).
+- The seed now puts dates on the site's day. Before, seeding after 16:00 UTC put "today's" Manila visits on yesterday.
+- The sidebar uses lucide icons and gains Front Desk and On Site.
+- Tests: server 172 (front desk API, site-day ranges), client 43. Lint: server 0 errors; client 21 errors, all older `any`s (one fewer than before).
 
 ## Phase 6 — Dashboard, reports, nightly job
 - [ ] `GET /dashboard/summary` (on site now, expected today, checked in today, no-shows this week, recent check-ins); a host-scoped variant
