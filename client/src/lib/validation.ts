@@ -21,3 +21,28 @@ export const newPasswordSchema = z
   });
 
 export const nameField = z.string().trim().min(2, "Name must be at least 2 characters").max(50, "Name is too long");
+
+/** Optional text: blank is allowed (the server treats "" as not given, or as "clear it" on edit). */
+const optionalText = (max: number, label: string) => z.string().trim().max(max, `${label} is too long`);
+
+/** A visitor's details, mirroring server/src/schemas/visitor.schemas.ts. Only the name is required. */
+export const visitorSchema = z.object({
+  firstname: z.string().trim().min(1, "First name is required").max(50, "First name is too long"),
+  middlename: optionalText(50, "Middle name"),
+  lastname: z.string().trim().min(1, "Last name is required").max(50, "Last name is too long"),
+  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email address")]),
+  phone: optionalText(20, "Phone"),
+  address: optionalText(200, "Address"),
+  company: optionalText(100, "Company"),
+});
+export type VisitorFormValues = z.infer<typeof visitorSchema>;
+
+export const emptyVisitor: VisitorFormValues = {
+  firstname: "",
+  middlename: "",
+  lastname: "",
+  email: "",
+  phone: "",
+  address: "",
+  company: "",
+};
