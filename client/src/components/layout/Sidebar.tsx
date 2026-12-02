@@ -6,7 +6,6 @@ import {
   Contact,
   FileText,
   LayoutDashboard,
-  LineChart,
   ScanLine,
   Settings,
   UserCheck,
@@ -31,7 +30,6 @@ const menuItems: MenuItem[] = [
   { id: "appointments", label: "Appointments", icon: CalendarDays, path: "/appointments" },
   { id: "visitors", label: "Visitors", icon: Contact, path: "/visitors" },
   { id: "users", label: "Users", icon: Users, path: "/users" },
-  { id: "analytics", label: "Analytics", icon: LineChart, path: "/analytics" },
   { id: "reports", label: "Reports", icon: FileText, path: "/reports" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];

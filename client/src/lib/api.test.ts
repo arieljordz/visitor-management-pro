@@ -114,3 +114,31 @@ describe("api client", () => {
     await expect(api.get("/visitors")).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/reach the server/) });
   });
 });
+
+describe("api.download", () => {
+  it("fetches the file with the token and reads the filename", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("a,b\r\n", {
+        status: 200,
+        headers: { "Content-Type": "text/csv", "Content-Disposition": 'attachment; filename="visits-2026-12-01.csv"' },
+      }),
+    );
+    const file = await api.download("/visits/export.csv", { from: "2026-12-01", q: "" });
+    expect(urlOf(fetchMock.mock.calls[0])).toBe("http://localhost:5000/api/visits/export.csv?from=2026-12-01");
+    expect(headersOf(fetchMock.mock.calls[0]).Authorization).toBe("Bearer old-token");
+    expect(file.filename).toBe("visits-2026-12-01.csv");
+    expect(await file.blob.text()).toBe("a,b\r\n");
+  });
+
+  it("refreshes on 401 and throws the server's message on errors", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(401, { success: false, message: "Expired" }))
+      .mockResolvedValueOnce(json(200, { success: true, data: { accessToken: "new-token" } }))
+      .mockResolvedValueOnce(json(400, { success: false, message: "The start date is after the end date" }));
+    await expect(api.download("/visits/export.csv")).rejects.toMatchObject({
+      status: 400,
+      message: "The start date is after the end date",
+    });
+    expect(headersOf(fetchMock.mock.calls[2]).Authorization).toBe("Bearer new-token");
+  });
+});

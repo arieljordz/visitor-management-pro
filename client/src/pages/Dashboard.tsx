@@ -1,223 +1,209 @@
+// pages/Dashboard.tsx
+// Today at the site, from GET /dashboard/summary. Hosts see the same view limited to
+// their own visitors. Refreshes every 30 seconds while the tab is visible.
 import React from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
-  faUsers,
-  faShoppingCart,
-  faChartLine,
-  faDollarSign,
-  faEye,
-  faUserPlus,
-} from "@fortawesome/free-solid-svg-icons";
+  CalendarClock,
+  Inbox,
+  Loader2,
+  LogIn,
+  UserCheck,
+  UserX,
+  type LucideIcon,
+} from "lucide-react";
 import PageHeader from "@/components/common/PageHeader";
-import StatBox from "../components/ui/StatBox";
-import InfoBox from "../components/ui/InfoBox";
-import AdminCard from "../components/ui/AdminCard";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-} from "recharts";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/contexts/AuthContext";
+import dashboardService from "@/services/dashboard.service";
+import { canAccess, type PageKey } from "@/lib/access";
+import { formatDateInZone, formatDateTime, zoneLabel } from "@/lib/datetime";
+import { VISIT_STATUS_LABELS, type Visit } from "@/types/visit.types";
+import type { DashboardCounts } from "@/types/dashboard.types";
+
+const REFRESH_MS = 30_000;
+
+const nameOf = (v: Visit) =>
+  v.visitorId?.fullname || `${v.visitorId?.firstname ?? ""} ${v.visitorId?.lastname ?? ""}`.trim() || "Visitor";
+
+const timeOnly = (iso: string, timeZone: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+interface Stat {
+  key: keyof DashboardCounts;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  /** Where the number leads, if the viewer may open it. */
+  link?: { to: string; page: PageKey };
+}
+
+const STATS: Stat[] = [
+  { key: "onSiteNow", label: "On site now", hint: "Checked in, not yet out", icon: UserCheck, link: { to: "/on-site", page: "onSite" } },
+  { key: "expectedToday", label: "Expected today", hint: "Not arrived yet", icon: CalendarClock, link: { to: "/front-desk", page: "frontDesk" } },
+  { key: "checkedInToday", label: "Checked in today", hint: "Arrivals since midnight", icon: LogIn },
+  { key: "noShowsThisWeek", label: "No-shows this week", hint: "Since Monday", icon: UserX, link: { to: "/reports", page: "reports" } },
+  { key: "pendingApprovals", label: "Pending approvals", hint: "Appointment requests", icon: Inbox, link: { to: "/appointments", page: "appointments" } },
+];
+
+const StatCard: React.FC<{ stat: Stat; value: number; linkable: boolean }> = ({ stat, value, linkable }) => {
+  const Icon = stat.icon;
+  const body = (
+    <Card className={linkable ? "h-full transition-colors hover:bg-muted/50" : "h-full"}>
+      <CardContent className="flex items-start justify-between gap-3 p-5">
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">{stat.label}</p>
+          <p className="mt-1 text-3xl font-semibold tabular-nums" data-testid={`stat-${stat.key}`}>
+            {value}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">{stat.hint}</p>
+        </div>
+        <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+      </CardContent>
+    </Card>
+  );
+  return linkable && stat.link ? (
+    <Link to={stat.link.to} className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {body}
+    </Link>
+  ) : (
+    body
+  );
+};
+
+const VisitRow: React.FC<{ visit: Visit; when: string; showHost: boolean; status?: boolean }> = ({
+  visit,
+  when,
+  showHost,
+  status,
+}) => (
+  <li className="flex items-center justify-between gap-3 py-2.5">
+    <div className="min-w-0">
+      <p className="truncate font-medium">{nameOf(visit)}</p>
+      <p className="truncate text-sm text-muted-foreground">
+        {[visit.visitorId?.company, showHost ? `for ${visit.hostId?.name ?? "—"}` : visit.purpose].filter(Boolean).join(" · ")}
+      </p>
+    </div>
+    <div className="flex shrink-0 items-center gap-2">
+      {status && (
+        <Badge variant={visit.status === "checked_in" ? "default" : "secondary"}>{VISIT_STATUS_LABELS[visit.status]}</Badge>
+      )}
+      <span className="text-sm tabular-nums text-muted-foreground">{when}</span>
+    </div>
+  </li>
+);
 
 const Dashboard: React.FC = () => {
-  // Sample data for charts
-  const revenueData = [
-    { name: "Jan", value: 4000 },
-    { name: "Feb", value: 3000 },
-    { name: "Mar", value: 5000 },
-    { name: "Apr", value: 4500 },
-    { name: "May", value: 6000 },
-    { name: "Jun", value: 5500 },
-  ];
+  const { user } = useAuth();
+  const role = user?.role;
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+    queryKey: ["dashboard", "summary"],
+    queryFn: dashboardService.summary,
+    refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: false,
+  });
 
-  const visitorData = [
-    { name: "Mon", desktop: 1200, mobile: 800 },
-    { name: "Tue", desktop: 1100, mobile: 900 },
-    { name: "Wed", desktop: 1300, mobile: 1000 },
-    { name: "Thu", desktop: 1400, mobile: 1100 },
-    { name: "Fri", desktop: 1600, mobile: 1300 },
-    { name: "Sat", desktop: 1000, mobile: 700 },
-    { name: "Sun", desktop: 900, mobile: 600 },
-  ];
-
-  const recentActivity = [
-    {
-      id: 1,
-      user: "John Doe",
-      action: "Created new user account",
-      time: "2 minutes ago",
-      type: "success",
-    },
-    {
-      id: 2,
-      user: "Jane Smith",
-      action: "Updated product inventory",
-      time: "15 minutes ago",
-      type: "info",
-    },
-    {
-      id: 3,
-      user: "Mike Johnson",
-      action: "Deleted old records",
-      time: "1 hour ago",
-      type: "warning",
-    },
-    {
-      id: 4,
-      user: "Sarah Wilson",
-      action: "Generated monthly report",
-      time: "2 hours ago",
-      type: "success",
-    },
-  ];
+  const isHost = data?.scope === "host";
+  const tz = data?.timezone ?? "UTC";
+  // Receptionists don't approve requests, so that number is noise for them.
+  const stats = STATS.filter((s) => s.key !== "pendingApprovals" || role !== "receptionist");
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Page Header */}
+    <div className="space-y-6 p-6">
       <PageHeader
         title="Dashboard"
-        description="Welcome back! Here's what's happening with your business today."
+        description={
+          data
+            ? `${isHost ? "Your visitors" : "The site"} on ${formatDateInZone(new Date(), tz)} (${zoneLabel(tz)}).`
+            : "Today at a glance."
+        }
       />
 
-      {/* Stat Boxes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatBox
-          title="Total Users"
-          value="2,420"
-          icon={faUsers}
-          color="primary"
-          trend={{ value: 12, isPositive: true }}
-        />
-        <StatBox
-          title="Orders"
-          value="1,245"
-          icon={faShoppingCart}
-          color="success"
-          trend={{ value: 8, isPositive: true }}
-        />
-        <StatBox
-          title="Revenue"
-          value="$52,040"
-          icon={faDollarSign}
-          color="warning"
-          trend={{ value: 3, isPositive: false }}
-        />
-        <StatBox
-          title="Growth"
-          value="24.8%"
-          icon={faChartLine}
-          color="info"
-          trend={{ value: 15, isPositive: true }}
-        />
-      </div>
-
-      {/* Info Boxes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <InfoBox
-          title="Page Views"
-          value="89,420"
-          icon={faEye}
-          color="info"
-          progress={75}
-          description="Unique page views this month"
-        />
-        <InfoBox
-          title="New Users"
-          value="342"
-          icon={faUserPlus}
-          color="success"
-          progress={60}
-          description="New registrations this week"
-        />
-        <InfoBox
-          title="Conversion Rate"
-          value="3.2%"
-          icon={faChartLine}
-          color="warning"
-          progress={45}
-          description="Sales conversion rate"
-        />
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Revenue Chart */}
-        <AdminCard title="Revenue Overview" icon={faDollarSign}>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={revenueData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
-                <YAxis />
-                <Tooltip />
-                <Line
-                  type="monotone"
-                  dataKey="value"
-                  stroke="hsl(var(--primary))"
-                  strokeWidth={3}
-                  dot={{ fill: "hsl(var(--primary))" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+      {isLoading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading today's numbers…
+        </p>
+      ) : isError || !data ? (
+        <Card>
+          <CardContent className="flex items-center justify-between gap-3 p-5">
+            <p className="text-sm text-destructive">Couldn't load the dashboard.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            {stats.map((stat) => (
+              <StatCard
+                key={stat.key}
+                stat={stat}
+                value={data.counts[stat.key]}
+                linkable={!!stat.link && canAccess(role, stat.link.page)}
+              />
+            ))}
           </div>
-        </AdminCard>
 
-        {/* Visitor Chart */}
-        <AdminCard title="Visitor Statistics" icon={faUsers}>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={visitorData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="desktop" fill="hsl(var(--primary))" />
-                <Bar dataKey="mobile" fill="hsl(var(--success))" />
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="text-lg">Still expected today</CardTitle>
+                {canAccess(role, "frontDesk") && (
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link to="/front-desk">Front desk</Link>
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent>
+                {data.expectedToday.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">No one else is expected today.</p>
+                ) : (
+                  <ul className="divide-y" aria-label="Expected today">
+                    {data.expectedToday.map((v) => (
+                      <VisitRow key={v.id} visit={v} showHost={!isHost} when={v.expectedAt ? timeOnly(v.expectedAt, tz) : ""} />
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="text-lg">
+                  Recent check-ins
+                  {isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
+                </CardTitle>
+                {canAccess(role, "onSite") && (
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link to="/on-site">On site</Link>
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent>
+                {data.recentCheckIns.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">No check-ins yet.</p>
+                ) : (
+                  <ul className="divide-y" aria-label="Recent check-ins">
+                    {data.recentCheckIns.map((v) => (
+                      <VisitRow
+                        key={v.id}
+                        visit={v}
+                        showHost={!isHost}
+                        status
+                        when={v.checkInAt ? formatDateTime(v.checkInAt, tz) : ""}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
           </div>
-        </AdminCard>
-      </div>
-
-      {/* Recent Activity */}
-      <AdminCard title="Recent Activity" icon={faChartLine}>
-        <div className="space-y-4">
-          {recentActivity.map((activity) => (
-            <div
-              key={activity.id}
-              className="flex items-center justify-between border-b pb-3 last:border-b-0"
-            >
-              <div className="flex items-center">
-                <div
-                  className={`w-3 h-3 rounded-full mr-3 ${
-                    activity.type === "success"
-                      ? "bg-success"
-                      : activity.type === "warning"
-                      ? "bg-warning"
-                      : "bg-info"
-                  }`}
-                />
-                <div>
-                  <p className="font-medium text-card-foreground">
-                    {activity.user}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {activity.action}
-                  </p>
-                </div>
-              </div>
-              <span className="text-sm text-muted-foreground">
-                {activity.time}
-              </span>
-            </div>
-          ))}
-        </div>
-      </AdminCard>
+        </>
+      )}
     </div>
   );
 };

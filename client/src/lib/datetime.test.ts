@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, toZonedInputValue, zonedInputToUtcIso } from "./datetime";
+import { addDays, formatDateTime, localDateKey, toZonedInputValue, zonedInputToUtcIso } from "./datetime";
 
 describe("site time zone conversions", () => {
   it("converts a Manila wall time to UTC and back", () => {
@@ -34,5 +34,19 @@ describe("site time zone conversions", () => {
 
   it("rejects malformed input", () => {
     expect(() => zonedInputToUtcIso("12/12/2026 9:30", "UTC")).toThrow();
+  });
+});
+
+describe("site calendar dates", () => {
+  it("reads today's date in the site zone", () => {
+    // 01:30 on Dec 3 in Manila is Dec 2 in UTC.
+    expect(localDateKey("2026-12-02T17:30:00Z", "Asia/Manila")).toBe("2026-12-03");
+    expect(localDateKey("2026-12-02T17:30:00Z", "UTC")).toBe("2026-12-02");
+  });
+
+  it("adds days across month and year ends", () => {
+    expect(addDays("2026-12-03", -6)).toBe("2026-11-27");
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2024-03-01", -1)).toBe("2024-02-29");
   });
 });
