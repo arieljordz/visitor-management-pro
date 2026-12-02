@@ -48,9 +48,12 @@ export const getVisitor = async (id: string, siteId: string): Promise<IVisitorDo
 
 export const createVisitor = async (input: VisitorInput, siteId: string) => Visitor.create({ ...input, siteId });
 
-export const updateVisitor = async (id: string, input: Partial<VisitorInput>, siteId: string) => {
+/** A null field (an emptied input) removes the stored value. */
+export type VisitorUpdate = { [K in keyof VisitorInput]?: VisitorInput[K] | null };
+
+export const updateVisitor = async (id: string, input: VisitorUpdate, siteId: string) => {
   const visitor = await getVisitor(id, siteId);
-  visitor.set(input);
+  for (const [key, value] of Object.entries(input)) visitor.set(key, value === null ? undefined : value);
   await visitor.save(); // save (not findByIdAndUpdate) so the fullname pre-save hook runs
   return visitor;
 };
