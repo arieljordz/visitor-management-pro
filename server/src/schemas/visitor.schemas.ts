@@ -1,28 +1,32 @@
 import { z } from "zod";
 import { email, idParams, listQuery } from "../utils/validators";
 
-/** Optional text: trimmed, and an empty string counts as "not given". */
-const optionalText = (max: number) =>
+// An empty string means "not given" on create and "clear it" on update (sent as null,
+// which removes the stored value).
+type Empty = undefined | null;
+
+const optionalText = (max: number, empty: Empty) =>
   z
     .string()
     .trim()
     .max(max)
     .optional()
-    .transform((v) => (v ? v : undefined));
+    .transform((v) => (v === "" ? empty : v));
 
-const visitorFields = z.object({
-  firstname: z.string().trim().min(1, "First name is required").max(50),
-  middlename: optionalText(50),
-  lastname: z.string().trim().min(1, "Last name is required").max(50),
-  email: z.union([email, z.literal("").transform(() => undefined)]).optional(),
-  phone: optionalText(20),
-  address: optionalText(200),
-  company: optionalText(100),
-});
+const visitorFields = (empty: Empty) =>
+  z.object({
+    firstname: z.string().trim().min(1, "First name is required").max(50),
+    middlename: optionalText(50, empty),
+    lastname: z.string().trim().min(1, "Last name is required").max(50),
+    email: z.union([email, z.literal("").transform(() => empty)]).optional(),
+    phone: optionalText(20, empty),
+    address: optionalText(200, empty),
+    company: optionalText(100, empty),
+  });
 
 export const visitorSortColumns = ["createdAt", "fullname", "firstname", "lastname", "email", "phone", "company"] as const;
 
 export const listVisitorsSchema = { query: listQuery([...visitorSortColumns]) };
 export const visitorIdSchema = { params: idParams };
-export const createVisitorSchema = { body: visitorFields };
-export const updateVisitorSchema = { params: idParams, body: visitorFields.partial() };
+export const createVisitorSchema = { body: visitorFields(undefined) };
+export const updateVisitorSchema = { params: idParams, body: visitorFields(null).partial() };

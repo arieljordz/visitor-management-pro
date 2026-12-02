@@ -86,6 +86,19 @@ describe("visitors CRUD", () => {
     expect(id.status).toBe(400);
   });
 
+  it("clears an optional field when it is emptied on edit", async () => {
+    const created = await request(app).post("/api/visitors").set(auth).send(visitor(3));
+    const res = await request(app)
+      .put(`/api/visitors/${created.body.data.id}`)
+      .set(auth)
+      .send({ email: "", phone: "", middlename: "" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.email).toBeUndefined();
+    expect(res.body.data.phone).toBeUndefined();
+    expect(res.body.data.fullname).toBe("Jane3 Doe");
+    expect(res.body.data.company).toBe("Acme");
+  });
+
   it("allows two visitors with the same email, and visitors with only a name", async () => {
     expect((await request(app).post("/api/visitors").set(auth).send(visitor(1))).status).toBe(201);
     expect((await request(app).post("/api/visitors").set(auth).send(visitor(1))).status).toBe(201);
