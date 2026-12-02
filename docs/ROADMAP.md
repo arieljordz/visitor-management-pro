@@ -72,14 +72,23 @@ Legend: `[ ]` todo · `[x]` done
 - Tests: server 50, client 19 (auth pages, route guard, `lib/api`). Lint: server 0 errors; client 23 errors, all older `any`s in files this phase did not rewrite (appointment and visitor tables, `useSearch`).
 
 ## Phase 3 — Data model: Site and Visit
-- [ ] `Site` model and `GET/PATCH /sites/:id`; the seed creates a default site; `siteId` required on User, Visitor, Appointment and Visit
-- [ ] Visitor: drop unique email, add a text index; find-or-create helper (match by email, then phone)
-- [ ] Appointment: `createdBy`, `scheduledAt`, status `pending|approved|declined|cancelled`, `decidedAt/By`
-- [ ] `Visit` model with indexes and a `qrToken` generator; a service enforcing the status transitions (ARCHITECTURE §5)
-- [ ] Settings → Site card (admin): name, address, timezone, badge label size
-- [ ] Tests: the transition rules (invalid transitions are rejected)
+- [x] `Site` model and `GET/PATCH /sites/:id`; the seed creates a default site; `siteId` required on User, Visitor, Appointment and Visit
+- [x] Visitor: drop unique email, add a text index; find-or-create helper (match by email, then phone)
+- [x] Appointment: `createdBy`, `scheduledAt`, status `pending|approved|declined|cancelled`, `decidedAt/By`
+- [x] `Visit` model with indexes and a `qrToken` generator; a service enforcing the status transitions (ARCHITECTURE §5)
+- [x] Settings → Site card (admin): name, address, timezone, badge label size
+- [x] Tests: the transition rules (invalid transitions are rejected)
 
 **Acceptance:** the seed produces a site, users and sample visitors · the transition unit tests pass.
+
+**Notes (Phase 3, 2026-12-03):**
+- **Before deploying:** back up Atlas, then run `npm run migrate:sites -- --yes --timezone=Asia/Manila` (or the right zone) from `server/`. `siteId` is now required, so older users fail to save until it runs; the API logs a warning at startup meanwhile. The migration is idempotent and covered by tests.
+- Verified in the browser against a throwaway in-memory MongoDB seeded with `npm run seed` ("Demo HQ", Asia/Manila, 4 users, 6 visitors, 5 appointments, 3 visits): appointment times show in Manila time; editing one to 2:30 PM stored 06:30 UTC; a pending appointment offers only Pending/Approved/Declined and a declined one is read-only; the admin Site card saves name and badge size; a visitor can be created with only a name.
+- Appointment `visitDate` is now `scheduledAt` (date and time). Visitors no longer have a `hostId`; email, phone and address are optional and email is not unique. Emptying an optional visitor field on edit clears it.
+- Visitor stats are now `totalVisitors`, `totalCompanies`, `newThisWeek` (the per-visitor host count went away with `hostId`). The Visitors and Appointments pages still show placeholder "Active/Inactive" cards (Phase 6 dashboard work).
+- No visit routes yet: `visit.service.ts` (create, transitions, QR tokens) is ready for Phases 4–5. Appointment status changes still go through `PUT`; Phase 4 adds approve/decline/cancel endpoints and creates the `Visit` on approval.
+- `GET /users` is not yet limited to the admin's site (single site today).
+- Tests: server 128, client 26 (adds time-zone conversion tests). Lint: server 0 errors; client 23 errors, all older `any`s (unchanged).
 
 ## Phase 4 — Pre-registration and email
 - [ ] Appointment create: auto-approve when `hostId === currentUser`; otherwise `pending` and an email to the host
