@@ -1,9 +1,10 @@
 // hooks/useVisitorsData.ts
 import { useState, useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "react-toastify";
-import visitorsService from "@/services/visitors.service";
-import type { Visitor, VisitorsResponse } from "@/types/visitor.types";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import visitorsService, { type VisitorSortColumn } from "@/services/visitors.service";
+import type { Visitor, VisitorInput } from "@/types/visitor.types";
+import { errorMessage, type Paginated } from "@/lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 export const useVisitorsData = () => {
@@ -41,38 +42,21 @@ export const useVisitorsData = () => {
   // ------------------------------
   // Fetch visitors
   // ------------------------------
-  const { data, isLoading, isError } = useQuery<VisitorsResponse, Error>({
-    queryKey: [
-      "visitors",
-      currentPage,
-      itemsPerPage,
-      debouncedSearchTerm,
-      sortColumn,
-      sortOrder,
-    ],
-    queryFn: async () => {
-      const res = await visitorsService.getAll(
-        currentPage,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
-        sortOrder
-      );
-      return res;
-    },
-    placeholderData: () =>
-      queryClient.getQueryData([
-        "visitors",
-        currentPage - 1,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
+  const { data, isLoading, isError } = useQuery<Paginated<Visitor>, Error>({
+    queryKey: ["visitors", currentPage, itemsPerPage, debouncedSearchTerm, sortColumn, sortOrder],
+    queryFn: () =>
+      visitorsService.getAll({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: debouncedSearchTerm,
+        sortColumn: sortColumn as VisitorSortColumn,
         sortOrder,
-      ]) as VisitorsResponse,
+      }),
+    placeholderData: keepPreviousData,
   });
 
-  const visitors = data?.data.visitors ?? [];
-  const pagination = data?.data.pagination;
+  const visitors = data?.items ?? [];
+  const pagination = data?.meta;
 
   // ------------------------------
   // Modal / editing state
@@ -108,14 +92,13 @@ export const useVisitorsData = () => {
           await visitorsService.updateVisitor(editingVisitor.id, formData);
           toast.success("Visitor updated successfully.");
         } else {
-          await visitorsService.createVisitor(formData);
+          await visitorsService.createVisitor(formData as VisitorInput);
           toast.success("Visitor created successfully.");
         }
         queryClient.invalidateQueries({ queryKey: ["visitors"] });
         closeModal();
       } catch (err: unknown) {
-        if (err instanceof Error) toast.error(err.message);
-        console.error("❌ Error saving visitor:", err);
+        toast.error(errorMessage(err, "Failed to save."));
       }
     },
     [editingVisitor, closeModal, queryClient]
@@ -133,8 +116,7 @@ export const useVisitorsData = () => {
       toast.success("Visitor deleted successfully.");
       queryClient.invalidateQueries({ queryKey: ["visitors"] });
     } catch (err: unknown) {
-      console.error("❌ Error deleting visitor:", err);
-      toast.error("Failed to delete visitor.");
+      toast.error(errorMessage(err, "Failed to delete visitor."));
     } finally {
       setConfirmDeleteId(null);
       setIsConfirmOpen(false);

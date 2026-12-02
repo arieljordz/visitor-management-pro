@@ -62,7 +62,7 @@ const Users: React.FC = () => {
       />
 
       <UserStats
-        totalUsers={pagination?.totalRecords ?? 0}
+        totalUsers={pagination?.total ?? 0}
         activeUsers={0}
         inactiveUsers={0}
       />
@@ -98,9 +98,9 @@ const Users: React.FC = () => {
         {/* ✅ Pagination */}
         {pagination && pagination.totalPages > 1 && (
           <PaginationControls
-            currentPage={pagination.currentPage}
+            currentPage={pagination.page}
             totalPages={pagination.totalPages}
-            totalRecords={pagination.totalRecords}
+            totalRecords={pagination.total}
             itemsPerPage={itemsPerPage}
             onPageChange={setCurrentPage}
             onItemsPerPageChange={setItemsPerPage}

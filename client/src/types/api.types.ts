@@ -1,11 +1,11 @@
-export interface ApiResponse<T = any> {
-  success: boolean;
-  message: string;
-  data?: T;
-}
+export type { ApiError, FieldError, PageMeta, Paginated } from "@/lib/api";
 
-export interface ApiError {
-  success: false;
-  message: string;
-  errors?: string[];
+export type SortOrder = "asc" | "desc";
+
+export interface ListParams<S extends string = string> {
+  page?: number;
+  limit?: number;
+  search?: string;
+  sortColumn?: S;
+  sortOrder?: SortOrder;
 }

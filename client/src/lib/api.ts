@@ -1,0 +1,205 @@
+// lib/api.ts
+// The only HTTP client in the app. Adds the base URL and Bearer token, unwraps
+// { success, data, meta }, retries once after refreshing on 401, and throws ApiError.
+
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000";
+
+export interface FieldError {
+  field: string;
+  message: string;
+}
+
+export interface PageMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  meta: PageMeta;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly errors?: FieldError[];
+
+  constructor(message: string, status: number, errors?: FieldError[]) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+// ---------------- Access token ----------------
+// Phase 2 moves this to memory only; keeping it behind these functions keeps that change local.
+const TOKEN_KEY = "accessToken";
+
+const storage = {
+  get: () => {
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (token: string | null) => {
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* storage unavailable: the session falls back to the refresh cookie */
+    }
+  },
+};
+
+let accessToken: string | null = storage.get();
+
+export const getAccessToken = () => accessToken;
+export const setAccessToken = (token: string | null) => {
+  accessToken = token;
+  storage.set(token);
+};
+
+// Called when a refresh fails, so the app can drop the user to the login page.
+let onUnauthorized: (() => void) | null = null;
+export const setUnauthorizedHandler = (handler: (() => void) | null) => {
+  onUnauthorized = handler;
+};
+
+// ---------------- Refresh (single flight) ----------------
+let refreshing: Promise<boolean> | null = null;
+
+export const refreshAccessToken = (): Promise<boolean> => {
+  if (!refreshing) {
+    refreshing = fetch(`${API_BASE_URL}/api/auth/refresh`, { method: "POST", credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const body = await res.json();
+        const token: string | undefined = body?.data?.accessToken;
+        if (!token) return false;
+        setAccessToken(token);
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+};
+
+// ---------------- Request ----------------
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  query?: Query;
+  /** Skip the 401 → refresh → retry step (used by the auth endpoints themselves). */
+  skipRefresh?: boolean;
+  signal?: AbortSignal;
+}
+
+interface Envelope<T> {
+  success: boolean;
+  data: T;
+  meta?: PageMeta;
+  message?: string;
+  errors?: FieldError[];
+}
+
+const buildUrl = (path: string, query?: Query) => {
+  const url = `${API_BASE_URL}/api${path.startsWith("/") ? path : `/${path}`}`;
+  if (!query) return url;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.append(key, String(value));
+  }
+  const qs = params.toString();
+  return qs ? `${url}?${qs}` : url;
+};
+
+const send = (path: string, options: RequestOptions) => {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  return fetch(buildUrl(path, options.query), {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    credentials: "include",
+    signal: options.signal,
+  });
+};
+
+const parse = async <T>(res: Response): Promise<Envelope<T>> => {
+  const text = await res.text();
+  if (!text) return { success: res.ok, data: undefined as T };
+  try {
+    return JSON.parse(text) as Envelope<T>;
+  } catch {
+    throw new ApiError(res.ok ? "Invalid response from server" : `Request failed (${res.status})`, res.status);
+  }
+};
+
+/** Low-level call that returns the whole envelope (data + meta). */
+export async function requestEnvelope<T>(path: string, options: RequestOptions = {}): Promise<Envelope<T>> {
+  let res: Response;
+  try {
+    res = await send(path, options);
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    throw new ApiError("Cannot reach the server. Check your connection.", 0);
+  }
+
+  if (res.status === 401 && !options.skipRefresh) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      res = await send(path, options);
+    } else {
+      setAccessToken(null);
+      onUnauthorized?.();
+    }
+  }
+
+  const body = await parse<T>(res);
+  if (!res.ok || body.success === false) {
+    throw new ApiError(body.message || `Request failed (${res.status})`, res.status, body.errors);
+  }
+  return body;
+}
+
+/** Returns `data` from the envelope. */
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await requestEnvelope<T>(path, options)).data;
+}
+
+/** For list endpoints: returns { items, meta }. */
+export async function requestPage<T>(path: string, options: RequestOptions = {}): Promise<Paginated<T>> {
+  const body = await requestEnvelope<T[]>(path, options);
+  const items = body.data ?? [];
+  return {
+    items,
+    meta: body.meta ?? { page: 1, limit: items.length, total: items.length, totalPages: 1 },
+  };
+}
+
+export const api = {
+  get: <T>(path: string, query?: Query, options: Omit<RequestOptions, "method" | "query"> = {}) =>
+    request<T>(path, { ...options, query }),
+  page: <T>(path: string, query?: Query) => requestPage<T>(path, { query }),
+  post: <T>(path: string, body?: unknown, options: Omit<RequestOptions, "method" | "body"> = {}) =>
+    request<T>(path, { ...options, method: "POST", body }),
+  put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body }),
+  patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),
+  delete: <T = null>(path: string, body?: unknown) => request<T>(path, { method: "DELETE", body }),
+};
+
+/** Human-readable message for any thrown value. */
+export const errorMessage = (err: unknown, fallback = "Something went wrong") =>
+  err instanceof Error && err.message ? err.message : fallback;
+
+export default api;

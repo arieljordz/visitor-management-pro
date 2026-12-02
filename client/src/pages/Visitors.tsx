@@ -62,7 +62,7 @@ const Visitors: React.FC = () => {
       />
 
       <VisitorStats
-        totalVisitors={pagination?.totalRecords ?? 0}
+        totalVisitors={pagination?.total ?? 0}
         activeVisitors={0}
         inactiveVisitors={0}
       />
@@ -98,9 +98,9 @@ const Visitors: React.FC = () => {
         {/* ✅ Pagination */}
         {pagination && pagination.totalPages > 1 && (
           <PaginationControls
-            currentPage={pagination.currentPage}
+            currentPage={pagination.page}
             totalPages={pagination.totalPages}
-            totalRecords={pagination.totalRecords}
+            totalRecords={pagination.total}
             itemsPerPage={itemsPerPage}
             onPageChange={setCurrentPage}
             onItemsPerPageChange={setItemsPerPage}

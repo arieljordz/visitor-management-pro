@@ -1,13 +1,10 @@
 // hooks/useUsersData.ts
 import { useState, useCallback } from "react";
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { toast } from "react-toastify";
-import { usersService } from "@/services/users.service";
-import type { User, UsersResponse } from "@/types/user.types";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import usersService, { type UserInput, type UserSortColumn } from "@/services/users.service";
+import type { User } from "@/types/user.types";
+import { errorMessage, type Paginated } from "@/lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 export const useUsersData = () => {
@@ -45,38 +42,21 @@ export const useUsersData = () => {
   // ------------------------------
   // Fetch users
   // ------------------------------
-  const { data, isLoading, isError } = useQuery<UsersResponse["data"], Error>({
-    queryKey: [
-      "users",
-      currentPage,
-      itemsPerPage,
-      debouncedSearchTerm,
-      sortColumn,
-      sortOrder,
-    ],
-    queryFn: async () => {
-      const res = await usersService.getAll(
-        currentPage,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
-        sortOrder as any
-      );
-      return res.data;
-    },
-    placeholderData: () =>
-      queryClient.getQueryData([
-        "users",
-        currentPage - 1,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
+  const { data, isLoading, isError } = useQuery<Paginated<User>, Error>({
+    queryKey: ["users", currentPage, itemsPerPage, debouncedSearchTerm, sortColumn, sortOrder],
+    queryFn: () =>
+      usersService.getAll({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: debouncedSearchTerm,
+        sortColumn: sortColumn as UserSortColumn,
         sortOrder,
-      ]) as UsersResponse["data"],
+      }),
+    placeholderData: keepPreviousData,
   });
 
-  const users = data?.users ?? [];
-  const pagination = data?.pagination;
+  const users = data?.items ?? [];
+  const pagination = data?.meta;
 
   // ------------------------------
   // Modal / editing state
@@ -112,14 +92,13 @@ export const useUsersData = () => {
           await usersService.updateUser(editingUser.id, formData);
           toast.success("User updated successfully.");
         } else {
-          await usersService.createUser(formData);
+          await usersService.createUser(formData as UserInput);
           toast.success("User created successfully.");
         }
         queryClient.invalidateQueries({ queryKey: ["users"] });
         closeModal();
       } catch (err: unknown) {
-        if (err instanceof Error) toast.error(err.message);
-        console.error("❌ Error saving user:", err);
+        toast.error(errorMessage(err, "Failed to save."));
       }
     },
     [editingUser, closeModal, queryClient]
@@ -137,8 +116,7 @@ export const useUsersData = () => {
       toast.success("User deleted successfully.");
       queryClient.invalidateQueries({ queryKey: ["users"] });
     } catch (err: unknown) {
-      console.error("❌ Error deleting user:", err);
-      toast.error("Failed to delete user.");
+      toast.error(errorMessage(err, "Failed to delete user."));
     } finally {
       setConfirmDeleteId(null);
       setIsConfirmOpen(false);
