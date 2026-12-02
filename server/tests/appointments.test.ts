@@ -46,7 +46,7 @@ describe("appointments", () => {
   });
 
   it("accepts a host from the body and defaults to the current user", async () => {
-    const host = await createUser({ name: "Hannah Host", email: "host@example.com", role: "user" });
+    const host = await createUser({ name: "Hannah Host", email: "host@example.com", role: "host" });
     const visitorId = await addVisitor("Carol", "Acme");
 
     const withHost = await request(app)

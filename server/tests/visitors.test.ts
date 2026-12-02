@@ -92,11 +92,11 @@ describe("visitors CRUD", () => {
     expect(dup.status).toBe(409);
   });
 
-  it("requires authentication and the admin role", async () => {
+  it("requires authentication and the admin or receptionist role", async () => {
     const anon = await request(app).get("/api/visitors");
     expect(anon.status).toBe(401);
 
-    await createUser({ email: "user@example.com", role: "user" });
+    await createUser({ email: "user@example.com", role: "host" });
     const login = await request(app).post("/api/auth/login").send({ email: "user@example.com", password: PASSWORD });
     const res = await request(app)
       .get("/api/visitors")
