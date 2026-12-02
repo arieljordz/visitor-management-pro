@@ -28,10 +28,10 @@ export const updateAppointment = asyncHandler(async (req: AuthRequest, res: Resp
 });
 
 export const deleteAppointment = asyncHandler(async (req: AuthRequest, res: Response) => {
-  await appointmentService.deleteAppointment(req.params.id);
+  await appointmentService.deleteAppointment(req.params.id, req.user!);
   sendSuccess(res, null, { message: "Appointment deleted successfully" });
 });
 
-export const getAppointmentStats = asyncHandler(async (_req: AuthRequest, res: Response) => {
-  sendSuccess(res, await appointmentService.appointmentStats());
+export const getAppointmentStats = asyncHandler(async (req: AuthRequest, res: Response) => {
+  sendSuccess(res, await appointmentService.appointmentStats(req.user!));
 });

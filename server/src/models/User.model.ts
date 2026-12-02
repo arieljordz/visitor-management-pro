@@ -41,11 +41,11 @@ const userSchema = new Schema<IUserDocument>(
       enum: USER_ROLES,
       default: "host",
     },
-    // Required once the Site model exists (Phase 3).
+    // Accounts created before Phase 3 get one from `npm run migrate:sites`.
     siteId: {
       type: Schema.Types.ObjectId,
       ref: "Site",
-      default: null,
+      required: [true, "Site is required"],
     },
     isActive: {
       type: Boolean,

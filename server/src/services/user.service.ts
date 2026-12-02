@@ -9,6 +9,7 @@ import type { AuthUser } from "../types/auth.types";
 import type { UserRole } from "../types/user.types";
 import { issueToken, TOKEN_TTL } from "./userToken.service";
 import { sendEmail } from "./email";
+import { requireSiteId } from "./site.service";
 import { inviteEmail } from "./email/templates";
 
 export type UserListQuery = ListQuery & { role?: UserRole; isActive?: boolean };
@@ -76,7 +77,8 @@ const sendInvite = async (user: IUserDocument, invitedBy: string) => {
 
 export const inviteUser = async (input: { name: string; email: string; role: UserRole }, admin: AuthUser) => {
   if (await User.exists({ email: input.email })) throw emailInUse();
-  const user = await User.create({ ...input, siteId: admin.siteId ?? null, isActive: true, isEmailVerified: false });
+  const siteId = requireSiteId(admin);
+  const user = await User.create({ ...input, siteId, isActive: true, isEmailVerified: false });
   await sendInvite(user, admin.name);
   return user;
 };

@@ -5,21 +5,25 @@ import Visitor from "../models/Visitor.model";
 import User from "../models/User.model";
 import { AppError } from "../middleware/error.middleware";
 import { buildPageMeta, escapeRegex } from "../utils/helpers";
+import { APPOINTMENT_TRANSITIONS, assertTransition, type AppointmentStatus } from "../utils/transitions";
 import type { ListQuery } from "../utils/validators";
 import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
 import type { AuthUser } from "../types/auth.types";
+import { requireSiteId } from "./site.service";
 
 const notFound = () => new AppError("Appointment not found", 404);
 
-/** Hosts only ever see and change their own appointments. */
-const scopeFilter = (viewer: AuthUser) =>
-  viewer.role === "host" ? { hostId: new Types.ObjectId(viewer.id) } : {};
+/** The viewer's site, and for hosts only their own appointments. */
+const scopeFilter = (viewer: AuthUser) => ({
+  siteId: new Types.ObjectId(requireSiteId(viewer)),
+  ...(viewer.role === "host" ? { hostId: new Types.ObjectId(viewer.id) } : {}),
+});
 
 const VISITOR_FIELDS = "firstname lastname fullname email phone company address";
 
 const sortField: Record<AppointmentSortColumn, string> = {
   createdAt: "createdAt",
-  visitDate: "visitDate",
+  scheduledAt: "scheduledAt",
   purpose: "purpose",
   status: "status",
   visitor: "visitor.fullname",
@@ -110,11 +114,12 @@ export const getAppointment = async (id: string, viewer: AuthUser) => {
   return appointment;
 };
 
-const assertRefsExist = async (visitorId?: string, hostId?: string) => {
-  if (visitorId && !(await Visitor.exists({ _id: visitorId }))) {
+/** Visitor and host must exist at the same site; the host must be an active account. */
+const assertRefsExist = async (siteId: string, visitorId?: string, hostId?: string) => {
+  if (visitorId && !(await Visitor.exists({ _id: visitorId, siteId }))) {
     throw new AppError("Visitor not found", 400, [{ field: "visitorId", message: "Visitor not found" }]);
   }
-  if (hostId && !(await User.exists({ _id: hostId }))) {
+  if (hostId && !(await User.exists({ _id: hostId, siteId, isActive: true }))) {
     throw new AppError("Host not found", 400, [{ field: "hostId", message: "Host not found" }]);
   }
 };
@@ -123,53 +128,77 @@ export interface CreateAppointmentInput {
   visitorId: string;
   hostId?: string;
   purpose: string;
-  visitDate: Date;
+  scheduledAt: Date;
 }
 
 export const createAppointment = async (input: CreateAppointmentInput, viewer: AuthUser) => {
+  const siteId = requireSiteId(viewer);
   // Hosts can only book for themselves; others pick a host (default: themselves).
   const hostId = viewer.role === "host" ? viewer.id : (input.hostId ?? viewer.id);
-  await assertRefsExist(input.visitorId, hostId);
-  const created = await Appointment.create({ ...input, hostId, status: "pending" });
+  await assertRefsExist(siteId, input.visitorId, hostId);
+  // Phase 4 auto-approves a host's own booking and notifies the host otherwise.
+  const created = await Appointment.create({ ...input, hostId, siteId, createdBy: viewer.id, status: "pending" });
   return getAppointment(created.id, viewer);
 };
 
-export type UpdateAppointmentInput = Partial<
-  CreateAppointmentInput & { status: "pending" | "approved" | "declined" }
->;
+export type UpdateAppointmentInput = Partial<CreateAppointmentInput & { status: AppointmentStatus }>;
+
+const CLOSED: readonly AppointmentStatus[] = ["declined", "cancelled"];
 
 /** Only the whitelisted fields from updateAppointmentSchema reach this function. */
 export const updateAppointment = async (id: string, input: UpdateAppointmentInput, viewer: AuthUser) => {
   if (viewer.role === "host" && input.hostId && input.hostId !== viewer.id) {
     throw new AppError("Hosts cannot reassign an appointment to another host", 403);
   }
-  await assertRefsExist(input.visitorId, input.hostId);
-  const appointment = await Appointment.findOneAndUpdate(
-    { _id: id, ...scopeFilter(viewer) },
-    { $set: input },
+  const scope = scopeFilter(viewer);
+  const current = await Appointment.findOne({ _id: id, ...scope });
+  if (!current) throw notFound();
+
+  const { status, ...fields } = input;
+  const statusChange = status !== undefined && status !== current.status;
+  if (CLOSED.includes(current.status) && Object.keys(fields).length > 0) {
+    throw new AppError(`A ${current.status} appointment can no longer be edited`, 409);
+  }
+  if (statusChange) assertTransition("appointment", APPOINTMENT_TRANSITIONS, current.status, status);
+  await assertRefsExist(String(current.siteId), fields.visitorId, fields.hostId);
+
+  const set: Record<string, unknown> = { ...fields };
+  if (statusChange) {
+    set.status = status;
+    if (status === "approved" || status === "declined") Object.assign(set, { decidedAt: new Date(), decidedBy: viewer.id });
+  }
+  // Conditional on the status read, so two people deciding at once cannot both win.
+  const updated = await Appointment.findOneAndUpdate(
+    { _id: id, ...scope, status: current.status },
+    { $set: set },
     { new: true, runValidators: true },
   );
-  if (!appointment) throw notFound();
+  if (!updated) throw new AppError("The appointment was changed by someone else; reload and try again", 409);
   return getAppointment(id, viewer);
 };
 
-export const deleteAppointment = async (id: string) => {
-  const appointment = await Appointment.findByIdAndDelete(id);
+export const deleteAppointment = async (id: string, viewer: AuthUser) => {
+  const appointment = await Appointment.findOneAndDelete({ _id: id, ...scopeFilter(viewer) });
   if (!appointment) throw notFound();
 };
 
-export const appointmentStats = async () => {
+export const appointmentStats = async (viewer: AuthUser) => {
+  const count = (s: AppointmentStatus) => ({ $sum: { $cond: [{ $eq: ["$status", s] }, 1, 0] } });
   const [overview] = await Appointment.aggregate([
+    { $match: scopeFilter(viewer) },
     {
       $group: {
         _id: null,
         totalAppointments: { $sum: 1 },
-        pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
-        approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
-        declined: { $sum: { $cond: [{ $eq: ["$status", "declined"] }, 1, 0] } },
+        pending: count("pending"),
+        approved: count("approved"),
+        declined: count("declined"),
+        cancelled: count("cancelled"),
       },
     },
     { $project: { _id: 0 } },
   ]);
-  return { overview: overview ?? { totalAppointments: 0, pending: 0, approved: 0, declined: 0 } };
+  return {
+    overview: overview ?? { totalAppointments: 0, pending: 0, approved: 0, declined: 0, cancelled: 0 },
+  };
 };
