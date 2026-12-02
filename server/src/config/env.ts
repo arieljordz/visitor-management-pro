@@ -16,6 +16,8 @@ export const envSchema = z.object({
   CLIENT_URLS: z.string().optional(),
   CLIENT_URL: z.string().optional(), // legacy single origin, used when CLIENT_URLS is not set
   APP_URL: z.string().url().default("http://localhost:8080"),
+  /** Number of proxy hops in front of the app (Express "trust proxy"). */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   JWT_EXPIRES_IN: z.string().default("15m"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be at least 32 characters"),
@@ -24,7 +26,13 @@ export const envSchema = z.object({
   EMAIL_PROVIDER: z.enum(["console", "resend"]).default("console"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  /** Set by Render on its machines. */
+  RENDER: z.string().optional(),
 }).superRefine((v, ctx) => {
+  // A hosted API in development mode returns stack traces and allows localhost origins.
+  if (v.RENDER && v.NODE_ENV !== "production") {
+    ctx.addIssue({ code: "custom", path: ["NODE_ENV"], message: "must be production on Render" });
+  }
   // Resend needs both; a blank value in .env counts as missing.
   if (v.EMAIL_PROVIDER !== "resend") return;
   if (!v.RESEND_API_KEY?.trim()) {
