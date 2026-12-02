@@ -10,5 +10,9 @@ export const qrPng = (token: string): Promise<Buffer> =>
 export const qrDataUrl = (token: string): Promise<string> =>
   QRCode.toDataURL(token, { errorCorrectionLevel: "M", margin: 2, width: 280 });
 
-/** A scannable text rendering for the development console. */
-export const qrTerminal = (token: string): Promise<string> => QRCode.toString(token, { type: "utf8", margin: 1 });
+/**
+ * A scannable text rendering for the development console.
+ * Keep the margin even: the utf8 renderer draws two rows per line and throws
+ * "Invalid array length" when the size comes out odd (margin 1).
+ */
+export const qrTerminal = (token: string): Promise<string> => QRCode.toString(token, { type: "utf8", margin: 2 });
