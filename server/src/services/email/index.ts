@@ -4,12 +4,24 @@
 import { env } from "../../config/env";
 import { logger } from "../../utils/logger";
 import { ConsoleEmailProvider } from "./console.provider";
+import { ResendEmailProvider } from "./resend.provider";
+
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+  /** Set to show the attachment inline: the HTML refers to it as `cid:<contentId>`. */
+  contentId?: string;
+  /** A text rendering the console provider prints instead (e.g. a terminal QR code). */
+  preview?: string;
+}
 
 export interface EmailMessage {
   to: string;
   subject: string;
   html: string;
   text: string;
+  attachments?: EmailAttachment[];
 }
 
 export interface EmailProvider {
@@ -22,9 +34,8 @@ let provider: EmailProvider | null = null;
 const createProvider = (): EmailProvider => {
   switch (env.EMAIL_PROVIDER) {
     case "resend":
-      // ResendEmailProvider arrives in Phase 4; until then fall back to the console.
-      logger.warn("EMAIL_PROVIDER=resend is not implemented yet; using the console provider");
-      return new ConsoleEmailProvider();
+      // env.ts guarantees both are set when EMAIL_PROVIDER=resend.
+      return new ResendEmailProvider(env.RESEND_API_KEY!, env.EMAIL_FROM!);
     case "console":
     default:
       return new ConsoleEmailProvider();

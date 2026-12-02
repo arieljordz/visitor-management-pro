@@ -9,7 +9,7 @@ const csv = (value: string | undefined) =>
     .map((s) => s.trim().replace(/\/$/, ""))
     .filter(Boolean);
 
-const schema = z.object({
+export const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().positive().default(5000),
   MONGODB_URI: z.string().min(1).default("mongodb://localhost:27017/vms-db"),
@@ -24,9 +24,18 @@ const schema = z.object({
   EMAIL_PROVIDER: z.enum(["console", "resend"]).default("console"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+}).superRefine((v, ctx) => {
+  // Resend needs both; a blank value in .env counts as missing.
+  if (v.EMAIL_PROVIDER !== "resend") return;
+  if (!v.RESEND_API_KEY?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["RESEND_API_KEY"], message: "required when EMAIL_PROVIDER=resend" });
+  }
+  if (!v.EMAIL_FROM?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["EMAIL_FROM"], message: 'required when EMAIL_PROVIDER=resend (e.g. "VMS <noreply@your-domain>")' });
+  }
 });
 
-const parsed = schema.safeParse(process.env);
+const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");

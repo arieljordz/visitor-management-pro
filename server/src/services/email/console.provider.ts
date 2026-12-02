@@ -15,8 +15,20 @@ export class ConsoleEmailProvider implements EmailProvider {
   async send(message: EmailMessage): Promise<void> {
     if (process.env.NODE_ENV === "test") return;
     const divider = "-".repeat(60);
+    const attachments = (message.attachments ?? []).flatMap((a) => [
+      `Attachment: ${a.filename} (${a.contentType}, ${a.content.length} bytes${a.contentId ? ", inline" : ""})`,
+      ...(a.preview ? [a.preview] : []),
+    ]);
     console.log(
-      [divider, `EMAIL to ${maskEmail(message.to)}`, `Subject: ${message.subject}`, "", message.text, divider].join("\n"),
+      [
+        divider,
+        `EMAIL to ${maskEmail(message.to)}`,
+        `Subject: ${message.subject}`,
+        "",
+        message.text,
+        ...(attachments.length ? ["", ...attachments] : []),
+        divider,
+      ].join("\n"),
     );
   }
 }
