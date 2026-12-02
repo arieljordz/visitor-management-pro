@@ -19,13 +19,6 @@ export interface RegisterRequest {
   password: string;
 }
 
-// Auth response from backend
-export interface AuthResponse {
-  success: boolean;
-  message: string;
-  accessToken?: string;
-  user?: User;
-}
 
 // Token payload
 export interface TokenPayload {

@@ -1,9 +1,10 @@
 // hooks/useAppointmentsData.ts
 import { useState, useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "react-toastify";
-import appointmentsService from "@/services/appointments.service";
-import type { Appointment, AppointmentsResponse, AppointmentFormData   } from "@/types/appointment.types";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import appointmentsService, { type AppointmentSortColumn } from "@/services/appointments.service";
+import type { Appointment, AppointmentFormData } from "@/types/appointment.types";
+import { errorMessage, type Paginated } from "@/lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
 
 export const useAppointmentsData = () => {
@@ -41,38 +42,21 @@ export const useAppointmentsData = () => {
   // ------------------------------
   // Fetch appointments
   // ------------------------------
-  const { data, isLoading, isError } = useQuery<AppointmentsResponse, Error>({
-    queryKey: [
-      "appointments",
-      currentPage,
-      itemsPerPage,
-      debouncedSearchTerm,
-      sortColumn,
-      sortOrder,
-    ],
-    queryFn: async () => {
-      const res = await appointmentsService.getAll(
-        currentPage,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
-        sortOrder
-      );
-      return res;
-    },
-    placeholderData: () =>
-      queryClient.getQueryData([
-        "appointments",
-        currentPage - 1,
-        itemsPerPage,
-        debouncedSearchTerm,
-        sortColumn,
+  const { data, isLoading, isError } = useQuery<Paginated<Appointment>, Error>({
+    queryKey: ["appointments", currentPage, itemsPerPage, debouncedSearchTerm, sortColumn, sortOrder],
+    queryFn: () =>
+      appointmentsService.getAll({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: debouncedSearchTerm,
+        sortColumn: sortColumn as AppointmentSortColumn,
         sortOrder,
-      ]) as AppointmentsResponse,
+      }),
+    placeholderData: keepPreviousData,
   });
 
-  const appointments = data?.data.appointments ?? [];
-  const pagination = data?.data.pagination;
+  const appointments = data?.items ?? [];
+  const pagination = data?.meta;
 
   // ------------------------------
   // Modal / editing state
@@ -114,8 +98,7 @@ export const useAppointmentsData = () => {
         queryClient.invalidateQueries({ queryKey: ["appointments"] });
         closeModal();
       } catch (err: unknown) {
-        if (err instanceof Error) toast.error(err.message);
-        console.error("❌ Error saving appointment:", err);
+        toast.error(errorMessage(err, "Failed to save."));
       }
     },
     [editingAppointment, closeModal, queryClient]
@@ -133,8 +116,7 @@ export const useAppointmentsData = () => {
       toast.success("Appointment deleted successfully.");
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
     } catch (err: unknown) {
-      console.error("❌ Error deleting appointment:", err);
-      toast.error("Failed to delete appointment.");
+      toast.error(errorMessage(err, "Failed to delete appointment."));
     } finally {
       setConfirmDeleteId(null);
       setIsConfirmOpen(false);

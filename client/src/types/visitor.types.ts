@@ -1,5 +1,3 @@
-import type { Pagination } from "@/types/pagination.types";
-
 export interface Visitor {
   id: string;
   firstname: string;
@@ -10,16 +8,10 @@ export interface Visitor {
   phone: string;
   address: string;
   company?: string;
-  hostId: string;
+  hostId?: string | { id?: string; _id?: string; name: string; email: string };
   createdAt: string;
   updatedAt: string;
 }
 
-export interface VisitorsResponse {
-  success: boolean;
-  message: string;
-  data: {
-    visitors: Visitor[];
-    pagination: Pagination;
-  };
-}
+export type VisitorInput = Pick<Visitor, "firstname" | "lastname" | "email" | "phone" | "address"> &
+  Partial<Pick<Visitor, "middlename" | "company">>;

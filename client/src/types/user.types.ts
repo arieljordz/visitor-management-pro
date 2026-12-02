@@ -1,5 +1,3 @@
-import type { Pagination } from "@/types/pagination.types";
-
 export interface User {
   id: string;
   name: string;
@@ -7,15 +5,13 @@ export interface User {
   role: string;
   avatar?: string;
   isEmailVerified: boolean;
+  isActive?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface UsersResponse {
-  success: boolean;
-  message: string;
-  data: {
-    users: User[];
-    pagination: Pagination;
-  };
+export interface UserHost {
+  id: string;
+  name: string;
+  email: string;
 }

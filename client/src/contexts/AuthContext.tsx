@@ -8,6 +8,7 @@ import React, {
   useCallback,
 } from "react";
 import { authService } from "../services/auth.service";
+import { setUnauthorizedHandler } from "@/lib/api";
 import {
   LoginRequest,
   RegisterRequest,
@@ -41,7 +42,7 @@ type AuthAction =
 // Initial State
 const initialState: AuthState = {
   user: null,
-  status: "idle",
+  status: "loading", // the session is restored on mount; guards wait instead of redirecting
   error: null,
 };
 
@@ -124,6 +125,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     initializeAuth();
+
+    // A failed refresh anywhere in the app signs the user out.
+    setUnauthorizedHandler(() => dispatch({ type: "AUTH_LOGOUT" }));
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   // Login function
@@ -131,13 +136,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     dispatch({ type: "AUTH_LOADING" });
 
     try {
-      const response = await authService.login(credentials);
-
-      if (response.user?.isEmailVerified) {
-        dispatch({ type: "AUTH_SUCCESS", payload: response.user });
-      } else {
-        throw new Error("Please verify your email before logging in");
-      }
+      const user = await authService.login(credentials);
+      dispatch({ type: "AUTH_SUCCESS", payload: user });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Login failed";
       dispatch({ type: "AUTH_FAILURE", payload: message });
@@ -150,13 +150,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     dispatch({ type: "AUTH_LOADING" });
 
     try {
-      const response = await authService.register(userData);
-      //   console.log("userData:", userData);
-      if (response.user?.isEmailVerified) {
-        dispatch({ type: "AUTH_SUCCESS", payload: response.user });
-      } else {
-        throw new Error("Please verify your email before logging in");
+      const user = await authService.register(userData);
+      if (!user.isEmailVerified) {
+        throw new Error("Registration successful. Please verify your email before logging in.");
       }
+      dispatch({ type: "AUTH_SUCCESS", payload: user });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Registration failed";
