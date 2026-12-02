@@ -14,8 +14,6 @@ export const PAGE_ROLES = {
   visitors: ["admin", "receptionist"],
   reports: ["admin", "receptionist"],
   users: ["admin"],
-  // Removed in Phase 6.
-  analytics: ["admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type PageKey = keyof typeof PAGE_ROLES;

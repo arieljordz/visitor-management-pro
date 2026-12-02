@@ -125,8 +125,8 @@ const parse = async <T>(res: Response): Promise<Envelope<T>> => {
   }
 };
 
-/** Low-level call that returns the whole envelope (data + meta). */
-export async function requestEnvelope<T>(path: string, options: RequestOptions = {}): Promise<Envelope<T>> {
+/** Sends with the token; on 401, refreshes once and resends. */
+async function sendWithRefresh(path: string, options: RequestOptions): Promise<Response> {
   let res: Response;
   try {
     res = await send(path, options);
@@ -144,7 +144,12 @@ export async function requestEnvelope<T>(path: string, options: RequestOptions =
       onUnauthorized?.();
     }
   }
+  return res;
+}
 
+/** Low-level call that returns the whole envelope (data + meta). */
+export async function requestEnvelope<T>(path: string, options: RequestOptions = {}): Promise<Envelope<T>> {
+  const res = await sendWithRefresh(path, options);
   const body = await parse<T>(res);
   if (!res.ok || body.success === false) {
     throw new ApiError(body.message || `Request failed (${res.status})`, res.status, body.errors);
@@ -167,6 +172,41 @@ export async function requestPage<T>(path: string, options: RequestOptions = {})
   };
 }
 
+export interface Download {
+  blob: Blob;
+  /** From Content-Disposition, else the fallback. */
+  filename: string;
+  headers: Headers;
+}
+
+/**
+ * A file from the API (e.g. a CSV export). A plain link can't carry the Bearer token,
+ * so the file is fetched here and handed back as a Blob to save.
+ */
+export async function download(path: string, query?: Query, fallbackName = "download"): Promise<Download> {
+  const res = await sendWithRefresh(path, { query });
+  if (!res.ok) {
+    const body = await parse<unknown>(res);
+    throw new ApiError(body.message || `Download failed (${res.status})`, res.status, body.errors);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? fallbackName;
+  return { blob: await res.blob(), filename, headers: res.headers };
+}
+
+/** Hands a Blob to the browser as a file download. */
+export const saveBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Let the click start the download before the URL goes away.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 export const api = {
   get: <T>(path: string, query?: Query, options: Omit<RequestOptions, "method" | "query"> = {}) =>
     request<T>(path, { ...options, query }),
@@ -176,6 +216,7 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),
   delete: <T = null>(path: string, body?: unknown) => request<T>(path, { method: "DELETE", body }),
+  download,
 };
 
 /** Human-readable message for any thrown value. */

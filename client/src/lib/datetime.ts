@@ -77,3 +77,12 @@ export const listTimeZones = (): string[] => {
   const zones = intl.supportedValuesOf?.("timeZone") ?? ["UTC", "Asia/Manila", "Asia/Singapore", "Europe/London", "America/New_York"];
   return zones.includes("UTC") ? zones : ["UTC", ...zones];
 };
+
+/** "2026-12-03": the calendar date at that instant in the site zone. */
+export const localDateKey = (at: string | Date, timeZone: string): string => toZonedInputValue(at, timeZone).slice(0, 10);
+
+/** "2026-12-03" + n days, as plain calendar arithmetic (no zone involved). */
+export const addDays = (dateKey: string, days: number): string => {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
