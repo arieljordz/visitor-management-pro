@@ -23,6 +23,8 @@ app.use(
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    // The CSV export's filename and row count, readable by the client's download helper.
+    exposedHeaders: ["Content-Disposition", "X-Row-Count", "X-Truncated"],
   }),
 );
 app.use(compression());
