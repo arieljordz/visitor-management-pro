@@ -14,6 +14,7 @@ export interface IAppointment {
   status: AppointmentStatus;
   decidedAt?: Date | null;
   decidedBy?: string | IUser | null;
+  declineReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
