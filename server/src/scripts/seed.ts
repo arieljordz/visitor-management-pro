@@ -1,5 +1,5 @@
 // scripts/seed.ts
-// Resets the database and loads demo users, visitors and appointments for local development.
+// Resets the database and loads a demo site, users, visitors, appointments and visits for local development.
 //   npm run seed            # local MongoDB only (localhost / 127.0.0.1)
 //   npm run seed -- --yes   # required for any other host, e.g. a dev Atlas cluster
 // Never runs with NODE_ENV=production. Demo credentials are listed in server/.env.example.
@@ -9,6 +9,9 @@ import User from "../models/User.model";
 import UserToken from "../models/UserToken.model";
 import Visitor from "../models/Visitor.model";
 import Appointment from "../models/Appointment.model";
+import Site from "../models/Site.model";
+import Visit from "../models/Visit.model";
+import { createVisit } from "../services/visit.service";
 
 export const DEMO_PASSWORD = "Demo12345";
 
@@ -49,14 +52,24 @@ async function seed() {
   await mongoose.connect(env.MONGODB_URI);
   console.log(`Seeding ${hostOf(env.MONGODB_URI)} ...`);
 
-  await Promise.all([User.deleteMany({}), UserToken.deleteMany({}), Visitor.deleteMany({}), Appointment.deleteMany({})]);
+  await Promise.all(
+    [User, UserToken, Visitor, Appointment, Visit, Site].map((model) => (model as typeof Site).deleteMany({})),
+  );
+
+  const site = await Site.create({
+    name: "Demo HQ",
+    address: "123 Demo Street, Makati",
+    timezone: "Asia/Manila",
+    badgeLabelSize: "4x3",
+  });
+  const siteId = site._id;
 
   const users = [];
   for (const u of DEMO_USERS) {
     // create() runs the pre-save hook, so the password is hashed.
-    users.push(await User.create({ ...u, password: DEMO_PASSWORD, isActive: true, isEmailVerified: true }));
+    users.push(await User.create({ ...u, siteId, password: DEMO_PASSWORD, isActive: true, isEmailVerified: true }));
   }
-  const [admin, , host1, host2] = users;
+  const [admin, reception, host1, host2] = users;
 
   const visitors = [];
   for (const [i, [firstname, lastname, company]] of DEMO_VISITORS.entries()) {
@@ -68,7 +81,7 @@ async function seed() {
         phone: `+63 917 000 00${String(i).padStart(2, "0")}`,
         address: "123 Demo Street, Makati",
         company,
-        hostId: admin._id,
+        siteId,
       }),
     );
   }
@@ -79,15 +92,39 @@ async function seed() {
     d.setUTCDate(d.getUTCDate() + offset);
     return d;
   };
-  await Appointment.create([
-    { visitorId: visitors[0]._id, hostId: host1._id, purpose: "Quarterly review", visitDate: day(0), status: "approved" },
-    { visitorId: visitors[1]._id, hostId: host1._id, purpose: "Contract signing", visitDate: day(1), status: "pending" },
-    { visitorId: visitors[2]._id, hostId: host2._id, purpose: "Interview", visitDate: day(1), status: "pending" },
-    { visitorId: visitors[3]._id, hostId: host2._id, purpose: "Site visit", visitDate: day(2), status: "approved" },
-    { visitorId: visitors[4]._id, hostId: admin._id, purpose: "Vendor demo", visitDate: day(3), status: "declined" },
-  ]);
+  const decided = (by: typeof admin) => ({ decidedAt: new Date(), decidedBy: by._id });
+  const appointments = await Appointment.create([
+    { visitorId: visitors[0]._id, hostId: host1._id, createdBy: host1._id, purpose: "Quarterly review", scheduledAt: day(0), status: "approved", ...decided(host1) },
+    { visitorId: visitors[1]._id, hostId: host1._id, createdBy: reception._id, purpose: "Contract signing", scheduledAt: day(1), status: "pending" },
+    { visitorId: visitors[2]._id, hostId: host2._id, createdBy: reception._id, purpose: "Interview", scheduledAt: day(1), status: "pending" },
+    { visitorId: visitors[3]._id, hostId: host2._id, createdBy: host2._id, purpose: "Site visit", scheduledAt: day(2), status: "approved", ...decided(host2) },
+    { visitorId: visitors[4]._id, hostId: admin._id, createdBy: reception._id, purpose: "Vendor demo", scheduledAt: day(3), status: "declined", ...decided(admin) },
+  ].map((a) => ({ ...a, siteId })));
 
-  console.log(`Created ${users.length} users, ${visitors.length} visitors and 5 appointments.`);
+  // Approved appointments have an expected visit; one walk-in is on site now.
+  for (const a of appointments.filter((a) => a.status === "approved")) {
+    await createVisit({
+      visitorId: String(a.visitorId),
+      hostId: String(a.hostId),
+      siteId: String(site._id),
+      purpose: a.purpose,
+      type: "pre_registered",
+      appointmentId: String(a._id),
+      expectedAt: a.scheduledAt,
+    });
+  }
+  await createVisit({
+    visitorId: String(visitors[5]._id),
+    hostId: String(host2._id),
+    siteId: String(site._id),
+    purpose: "Delivery",
+    type: "walk_in",
+    actorId: String(reception._id),
+  });
+
+  console.log(
+    `Created site "${site.name}", ${users.length} users, ${visitors.length} visitors, ${appointments.length} appointments and 3 visits.`,
+  );
   console.log("Demo sign-ins (local only): see the comments in server/.env.example.");
   await mongoose.disconnect();
 }
