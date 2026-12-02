@@ -141,13 +141,23 @@ Legend: `[ ]` todo · `[x]` done
 - Tests: server 172 (front desk API, site-day ranges), client 43. Lint: server 0 errors; client 21 errors, all older `any`s (one fewer than before).
 
 ## Phase 6 — Dashboard, reports, nightly job
-- [ ] `GET /dashboard/summary` (on site now, expected today, checked in today, no-shows this week, recent check-ins); a host-scoped variant
-- [ ] Replace the template dashboard entirely; remove the `/analytics` placeholder route
-- [ ] `/reports`: filters (date range, host, status, search), paginated table, CSV export via `GET /visits/export.csv`
-- [ ] `node-cron` nightly job per site timezone: auto-check-out (`autoCheckedOut=true`), expected → `no_show` for past days; disabled when `NODE_ENV=test`
-- [ ] Tests: summary counts, CSV columns, job logic (run the function directly with a fixed clock)
+- [x] `GET /dashboard/summary` (on site now, expected today, checked in today, no-shows this week, recent check-ins); a host-scoped variant
+- [x] Replace the template dashboard entirely; remove the `/analytics` placeholder route
+- [x] `/reports`: filters (date range, host, status, search), paginated table, CSV export via `GET /visits/export.csv`
+- [x] `node-cron` nightly job per site timezone: auto-check-out (`autoCheckedOut=true`), expected → `no_show` for past days; disabled when `NODE_ENV=test`
+- [x] Tests: summary counts, CSV columns, job logic (run the function directly with a fixed clock)
 
 **Acceptance:** the dashboard shows only real data · the CSV opens correctly in Excel · the job function passes its tests.
+
+**Notes (Phase 6, 2026-12-03):**
+- Verified in the browser against a throwaway in-memory MongoDB seeded with `npm run seed`, signed in as Reception: the dashboard showed the seed's real numbers (1 on site, 1 expected, 1 checked in today, 0 no-shows), the expected and recent lists, and no Analytics link. Reports listed the last 7 site-local days, and Export CSV downloaded `visits-2026-11-27-to-2026-12-03.csv` starting with the UTF-8 BOM bytes and CRLF lines, with Manila times. Excel itself was not opened; the format follows what Excel needs (BOM, CRLF, quoting) and the tests check the exact bytes.
+- The check found the page widening past the screen when a table is wide: the layout's main column lacked `min-w-0`. Fixed in `AppLayout`, which helps every page.
+- The nightly job runs **hourly** (at :05, and once at startup) rather than once a night, so each site's day closes within the hour after its own midnight and a missed run catches up. Auto check-out time is the local midnight ending the check-in day.
+- Phone numbers in the CSV start with `'` (e.g. `'+63 917…`): the formula-injection guard prefixes every cell that begins with `= + - @`. Excel would otherwise read `+63 917 …` as a formula.
+- `GET /visits?q=` keeps the search in the API query string like the other list endpoints; the Reports page keeps its filters in page state, so nothing lands in the browser's address bar or history.
+- Receptionists don't see the "Pending approvals" card (they can't approve). The dashboard and on-site lists refresh every 30 s and 15 s.
+- StatBox, InfoBox and AdminCard stay: the Appointments, Visitors, Users and Settings pages still use them. `recharts` stays a dependency (`components/ui/chart.tsx`).
+- Tests: server 197 (job with a fixed clock incl. other zones and idempotency, summary counts and host scoping, list filters, CSV bytes and escaping, time-zone helpers), client 54 (dashboard, reports, `api.download`, date helpers). Lint: server 0 errors; client 21 errors, all older `any`s (unchanged).
 
 ## Phase 7 — Deployment
 - [ ] Render web service for `server/` (build, start, health check, env vars); `trust proxy`
