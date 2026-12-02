@@ -1,0 +1,103 @@
+# Visitor Management Pro — Roadmap
+
+Each phase ends in a working, tested, committed state. Work one phase per session, in order. Tick a box only after its acceptance criteria are verified. See [BUILD_PROMPT.md](BUILD_PROMPT.md) for how to run a phase.
+
+Legend: `[ ]` todo · `[x]` done
+
+---
+
+## Phase 0 — Security and repo hygiene
+**Manual step for the owner, outside the code:** rotate the MongoDB Atlas user password, generate new `JWT_SECRET` / `JWT_REFRESH_SECRET`, and revoke the Google API key. Then reset the database.
+
+- [ ] `git rm --cached server/.env client/src/.env`; add a root `.gitignore` (node_modules, dist, .env*, !.env.example, coverage)
+- [ ] Add `server/.env.example` and `client/.env.example` (names only, from ARCHITECTURE §2–3)
+- [ ] Move the client env file to `client/.env`; rename the variable to `VITE_API_BASE_URL` everywhere
+- [ ] Remove the debug `console.log`s (env dump in `App.tsx`, `Updateres:` in services)
+- [ ] Add the root `README.md` and `CLAUDE.md`; delete the Lovable `client/README.md` and the unused `pages/Index.tsx`
+- [ ] Make the server `clean` script cross-platform (`rimraf`); add a server `lint` script and ESLint config
+- [ ] Set up Vitest in both apps with one passing smoke test each; add `npm test` scripts
+
+**Acceptance:** `git ls-files | grep .env` shows only `.env.example` files · both apps build · `npm test` passes in both · the client reads `VITE_API_BASE_URL` in dev.
+
+## Phase 1 — Fix the existing code and unify the API client
+- [ ] Server: `app.use(cookieParser())`, compression, `trust proxy`, `GET /api/health`, CORS allow-list from `CLIENT_URLS`
+- [ ] Server: fill in the empty `config/env.ts` (zod-validated env), `utils/logger.ts` and the error/response helpers; standard `{success,data,meta}` shape; pagination `meta.total`
+- [ ] Server: a `validate(zodSchema)` middleware; apply it to all existing write routes
+- [ ] Server: fix the appointment search on unpopulated refs (aggregate with `$lookup`, or look up visitor ids first); whitelist `PUT /appointments/:id` fields
+- [ ] Client: one `src/lib/api.ts` (base URL, Bearer, a single 401 → refresh → retry, typed errors); refactor all `services/*.ts` onto it
+- [ ] Client: fix the endpoint mismatches (change password, delete account, toggle status bodies) and read `meta.total` for list totals
+- [ ] Client: replace react-toastify with sonner; remove the "AdminLTE" footer and the hardcoded header notifications
+- [ ] Client: appointment form uses an async searchable visitor picker (not the first page only) and a host picker
+- [ ] Tests: Supertest for auth login/refresh/logout and the visitors CRUD
+
+**Acceptance:** login survives a page reload (refresh works) · list totals are correct · appointment search returns matches · all tests pass.
+
+## Phase 2 — Roles, auth and invites
+- [ ] User model: roles `admin|receptionist|host`, `isActive`, `tokenVersion`, `siteId` (nullable until Phase 3), `lastLoginAt`; `UserToken` model
+- [ ] Remove public register and the hardcoded default password; remove the `isEmailVerified` login gate; block inactive users in `protect`
+- [ ] Access token held in memory on the client; refresh cookie `httpOnly, secure(prod), sameSite=lax, path=/api/auth`; restore the session on load
+- [ ] Email provider interface plus `ConsoleEmailProvider`
+- [ ] Invite flow: `POST /users/invite`, `resend-invite`, `GET /auth/invite/:token`, `POST /auth/accept-invite`, and an `/accept-invite/:token` page
+- [ ] Forgot/reset password endpoints and pages; a password change bumps `tokenVersion`
+- [ ] Rate-limit `/api/auth/*`
+- [ ] Role-aware routing and sidebar on the client (ARCHITECTURE §2 table); wire up the Settings → Profile and Security cards
+- [ ] `npm run seed`: 1 admin, 1 receptionist, 2 hosts (credentials in `server/.env.example` comments for local use only)
+- [ ] Tests: invite accept, reset, an inactive user is blocked, role restrictions
+
+**Acceptance:** an admin can invite a host, who sets a password from the console-logged link and logs in · forgot-password works end to end · a receptionist cannot reach `/users`.
+
+## Phase 3 — Data model: Site and Visit
+- [ ] `Site` model and `GET/PATCH /sites/:id`; the seed creates a default site; `siteId` required on User, Visitor, Appointment and Visit
+- [ ] Visitor: drop unique email, add a text index; find-or-create helper (match by email, then phone)
+- [ ] Appointment: `createdBy`, `scheduledAt`, status `pending|approved|declined|cancelled`, `decidedAt/By`
+- [ ] `Visit` model with indexes and a `qrToken` generator; a service enforcing the status transitions (ARCHITECTURE §5)
+- [ ] Settings → Site card (admin): name, address, timezone, badge label size
+- [ ] Tests: the transition rules (invalid transitions are rejected)
+
+**Acceptance:** the seed produces a site, users and sample visitors · the transition unit tests pass.
+
+## Phase 4 — Pre-registration and email
+- [ ] Appointment create: auto-approve when `hostId === currentUser`; otherwise `pending` and an email to the host
+- [ ] Approve / decline / cancel endpoints and UI (a host's "Requests" view); approval creates `Visit(expected)`
+- [ ] Hosts see and create only their own appointments (server-side scoping)
+- [ ] `visitInvitation` email with the QR (`qrcode` package); `appointmentDeclined` email
+- [ ] `ResendEmailProvider` behind `EMAIL_PROVIDER=resend`
+- [ ] Migrate the appointment and visitor forms to react-hook-form + zod
+- [ ] Tests: auto-approve vs. pending, host scoping, Visit creation on approve
+
+**Acceptance:** a host creates an appointment → the console shows a visitor email with a QR · a receptionist-created appointment needs host approval.
+
+## Phase 5 — Front desk: check-in/out, badges, on-site list
+- [ ] `GET /visits/lookup?q=` (exact `qrToken` match first, then a text search over today's expected visits and visitors)
+- [ ] `/front-desk` page: one autofocused input (keyboard-wedge scanner and typing), a webcam scan button, a results list, a confirm-and-check-in action
+- [ ] Walk-in flow: find-or-create visitor, host picker, purpose → `POST /visits/walk-in`
+- [ ] Check-in emails the host (`hostArrival`); email failure does not fail the check-in
+- [ ] `/visits/:id/badge` print page with `@page` CSS for `4x3` and `62mm`; opened automatically after check-in
+- [ ] `/on-site` page: live list (React Query refetch every 15 s), check-out button; scanning a checked-in visitor's QR offers check-out
+- [ ] Tests: lookup by token and name, check-in/out transitions, walk-in creates visitor and visit
+
+**Acceptance:** expected visitor → scan → confirm → badge prints in 3 actions or fewer · walk-in works · the on-site list updates after check-out.
+
+## Phase 6 — Dashboard, reports, nightly job
+- [ ] `GET /dashboard/summary` (on site now, expected today, checked in today, no-shows this week, recent check-ins); a host-scoped variant
+- [ ] Replace the template dashboard entirely; remove the `/analytics` placeholder route
+- [ ] `/reports`: filters (date range, host, status, search), paginated table, CSV export via `GET /visits/export.csv`
+- [ ] `node-cron` nightly job per site timezone: auto-check-out (`autoCheckedOut=true`), expected → `no_show` for past days; disabled when `NODE_ENV=test`
+- [ ] Tests: summary counts, CSV columns, job logic (run the function directly with a fixed clock)
+
+**Acceptance:** the dashboard shows only real data · the CSV opens correctly in Excel · the job function passes its tests.
+
+## Phase 7 — Deployment
+- [ ] Render web service for `server/` (build, start, health check, env vars); `trust proxy`
+- [ ] `client/vercel.json` with the `/api/*` rewrite to Render, then the SPA fallback; `VITE_API_BASE_URL` empty in production
+- [ ] Production `EMAIL_PROVIDER=resend` with a verified sender domain
+- [ ] Seed the production admin with a one-off script (prompts for email; sends an invite)
+- [ ] Smoke test in production: login, reload (refresh cookie), invite, pre-register, check-in, badge, check-out, CSV
+- [ ] README deploy section updated
+
+**Acceptance:** the full smoke test passes on the production URLs.
+
+---
+
+## Later phases (post-MVP, not scheduled)
+Kiosk self-service mode · photo and ID capture (uploads) · watchlist / blocklist · walk-in host approval (site setting) · SMS · audit log · 2FA · multi-site UI and site switcher · analytics charts · visitor NDA / agreements · data retention and personal-data purge · multi-tenant SaaS.
