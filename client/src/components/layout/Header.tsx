@@ -1,15 +1,6 @@
 import React, { useState } from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faBars,
-  faSearch,
-  faBell,
-  faUser,
-  faMoon,
-  faSun,
-  faSignOutAlt,
-  faUserCircle,
-} from "@fortawesome/free-solid-svg-icons";
+import { useNavigate } from "react-router-dom";
+import { LogOut, Menu, Moon, Search, Settings, Sun, UserCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -19,19 +10,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ActionConfirmModal from "@/components/ui/ActionConfirmModal";
-import AlertModal from "@/components/ui/AlertModal";
 
 const Header: React.FC = () => {
   const { logout, user } = useAuth();
   const { toggle } = useSidebar();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const [searchValue, setSearchValue] = useState("");
-  const [isConfrimOpen, setIsConfirmOpen] = useState(false);
-  const [isAlertOpen, setIsAlertOpen] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const handleLogout = async () => {
     setIsConfirmOpen(false);
@@ -46,17 +37,15 @@ const Header: React.FC = () => {
           variant="ghost"
           size="sm"
           onClick={toggle}
+          aria-label="Toggle sidebar"
           className="mr-4 text-admin-header-foreground hover:bg-muted"
         >
-          <FontAwesomeIcon icon={faBars} className="h-4 w-4" />
+          <Menu className="h-4 w-4" />
         </Button>
 
         {/* Search */}
         <div className="relative w-64">
-          <FontAwesomeIcon
-            icon={faSearch}
-            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             placeholder="Search..."
@@ -74,62 +63,11 @@ const Header: React.FC = () => {
           variant="ghost"
           size="sm"
           onClick={toggleTheme}
+          aria-label="Toggle theme"
           className="text-admin-header-foreground hover:bg-muted"
         >
-          <FontAwesomeIcon
-            icon={theme === "dark" ? faSun : faMoon}
-            className="h-4 w-4"
-          />
+          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
-
-        {/* Notifications */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="relative text-admin-header-foreground hover:bg-muted"
-            >
-              <FontAwesomeIcon icon={faBell} className="h-4 w-4" />
-              <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-xs text-destructive-foreground">
-                3
-              </span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            <div className="p-3">
-              <h4 className="font-medium">Notifications</h4>
-              <p className="text-sm text-muted-foreground">
-                You have 3 new notifications
-              </p>
-            </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <div className="flex flex-col">
-                <span className="font-medium">New user registered</span>
-                <span className="text-sm text-muted-foreground">
-                  2 minutes ago
-                </span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <div className="flex flex-col">
-                <span className="font-medium">Server backup completed</span>
-                <span className="text-sm text-muted-foreground">
-                  1 hour ago
-                </span>
-              </div>
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <div className="flex flex-col">
-                <span className="font-medium">System update available</span>
-                <span className="text-sm text-muted-foreground">
-                  3 hours ago
-                </span>
-              </div>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
 
         {/* User menu */}
         <DropdownMenu>
@@ -137,41 +75,40 @@ const Header: React.FC = () => {
             <Button
               variant="ghost"
               size="sm"
+              aria-label="Account menu"
               className="text-admin-header-foreground hover:bg-muted"
             >
-              <FontAwesomeIcon icon={faUserCircle} className="h-6 w-6" />
+              <UserCircle className="h-6 w-6" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => setIsAlertOpen(true)}>
-              <FontAwesomeIcon icon={faUser} className="mr-2 h-4 w-4" />
-              Profile
+            {user && (
+              <>
+                <DropdownMenuLabel className="font-normal">
+                  <div className="font-medium">{user.name}</div>
+                  <div className="text-xs text-muted-foreground">{user.email}</div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={() => navigate("/settings")}>
+              <Settings className="mr-2 h-4 w-4" />
+              Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive"
-              onClick={() => setIsConfirmOpen(true)}
-            >
-              <FontAwesomeIcon icon={faSignOutAlt} className="mr-2 h-4 w-4" />
+            <DropdownMenuItem className="text-destructive" onClick={() => setIsConfirmOpen(true)}>
+              <LogOut className="mr-2 h-4 w-4" />
               Logout
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       <ActionConfirmModal
-        isOpen={isConfrimOpen}
+        isOpen={isConfirmOpen}
         type="logout"
         message="Are you sure you want to logout?"
         onConfirm={handleLogout}
         onCancel={() => setIsConfirmOpen(false)}
-      />
-      <AlertModal
-        isOpen={isAlertOpen}
-        type="success" // "success" | "info" | "warning" | "error"
-        title="Operation Completed"
-        message="Your changes have been saved successfully."
-        confirmText="Got it"
-        onConfirm={() => setIsAlertOpen(false)}
       />
     </header>
   );

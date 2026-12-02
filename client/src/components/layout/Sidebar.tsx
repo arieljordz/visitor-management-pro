@@ -116,7 +116,7 @@ const Sidebar: React.FC = () => {
             }`}
           >
             <div className="text-xs text-admin-sidebar-foreground opacity-75">
-              AdminLTE v3.2.0
+              Visitor Management Pro
             </div>
           </div>
         </div>
