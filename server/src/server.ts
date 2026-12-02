@@ -4,6 +4,7 @@ import app from "./app";
 import { connectDB } from "./config/database";
 import { logger } from "./utils/logger";
 import User from "./models/User.model";
+import { startJobs } from "./jobs/nightly";
 
 /** Data from before Phase 3 needs `npm run migrate:sites`; say so at startup instead of failing later. */
 async function warnIfSitesNotMigrated() {
@@ -17,6 +18,7 @@ async function startServer() {
   try {
     await connectDB(env.MONGODB_URI);
     await warnIfSitesNotMigrated();
+    startJobs();
 
     const server = app.listen(env.PORT, () => {
       logger.info(`Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);

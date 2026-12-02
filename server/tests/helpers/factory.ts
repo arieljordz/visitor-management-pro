@@ -1,6 +1,9 @@
 import request from "supertest";
 import app from "../../src/app";
+import { randomBytes } from "crypto";
 import User from "../../src/models/User.model";
+import Visit from "../../src/models/Visit.model";
+import Visitor from "../../src/models/Visitor.model";
 import { setEmailProvider, type EmailMessage, type EmailProvider } from "../../src/services/email";
 import type { UserRole } from "../../src/types/user.types";
 import { ensureDefaultSite } from "../../src/services/site.service";
@@ -65,4 +68,29 @@ export const useMemoryEmail = () => {
 export const refreshCookie = (res: request.Response): string | undefined => {
   const cookies = res.headers["set-cookie"] as unknown as string[] | undefined;
   return cookies?.find((c) => c.startsWith("refreshToken=") && !c.startsWith("refreshToken=;"));
+};
+
+/** A visit in any state, written straight to the database (no transitions, no email). */
+export const insertVisit = async (fields: {
+  siteId: unknown;
+  hostId: unknown;
+  visitor?: Record<string, unknown>;
+  status?: string;
+  expectedAt?: Date | null;
+  checkInAt?: Date | null;
+  checkOutAt?: Date | null;
+  type?: "pre_registered" | "walk_in";
+  purpose?: string;
+  autoCheckedOut?: boolean;
+}) => {
+  const { visitor, siteId, ...rest } = fields;
+  const v = await Visitor.create({ firstname: "Vic", lastname: "Visitor", siteId, ...visitor });
+  return Visit.create({
+    siteId,
+    visitorId: v._id,
+    purpose: "Meeting",
+    type: "pre_registered",
+    qrToken: randomBytes(16).toString("hex"),
+    ...rest,
+  });
 };
