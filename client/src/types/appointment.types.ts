@@ -1,4 +1,4 @@
-import type { Visitor } from "@/types/visitor.types";
+import type { Visitor, VisitorInput } from "@/types/visitor.types";
 import type { UserHost } from "@/types/user.types";
 
 export const APPOINTMENT_STATUSES = ["pending", "approved", "declined", "cancelled"] as const;
@@ -31,15 +31,23 @@ export interface Appointment {
   status: AppointmentStatus;
   decidedAt?: string | null;
   decidedBy?: string | null;
+  declineReason?: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AppointmentFormData {
-  visitorId: string;
+/** POST /appointments: an existing visitor, or a new visitor's details (matched by email, then phone). */
+export interface AppointmentCreatePayload {
+  visitorId?: string;
+  visitor?: VisitorInput;
+  /** Defaults to the current user; booking for yourself is approved at once. */
   hostId?: string;
   purpose: string;
   /** ISO date-time in UTC. */
   scheduledAt: string;
-  status?: AppointmentStatus;
 }
+
+/** PUT /appointments/:id. Status changes use approve / decline / cancel. */
+export type AppointmentUpdatePayload = Partial<Pick<AppointmentCreatePayload, "visitorId" | "hostId" | "purpose" | "scheduledAt">>;
+
+export type AppointmentFormData = AppointmentCreatePayload;
