@@ -4,7 +4,8 @@ import { Pencil, Power, PowerOff, Send } from "lucide-react";
 import AdminTable, { Column } from "@/components/ui/AdminTable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatDate } from "@/utils/formatDate";
+import { formatDateInZone } from "@/lib/datetime";
+import { useSite } from "@/hooks/useSite";
 import { ROLE_LABELS, type User } from "@/types/user.types";
 import type { UserSortColumn } from "@/services/users.service";
 
@@ -35,6 +36,7 @@ const UserTable: React.FC<UserTableProps> = ({
   onResendInvite,
   onToggleStatus,
 }) => {
+  const { timezone } = useSite();
   const columns: Column[] = [
     { key: "name", header: "Name", sortable: true },
     { key: "email", header: "Email", sortable: true },
@@ -44,13 +46,13 @@ const UserTable: React.FC<UserTableProps> = ({
       key: "lastLoginAt",
       header: "Last sign-in",
       sortable: true,
-      render: (_: unknown, row: User) => (row.lastLoginAt ? formatDate(row.lastLoginAt) : "Never"),
+      render: (_: unknown, row: User) => (row.lastLoginAt ? formatDateInZone(row.lastLoginAt, timezone) : "Never"),
     },
     {
       key: "createdAt",
       header: "Added",
       sortable: true,
-      render: (_: unknown, row: User) => formatDate(row.createdAt),
+      render: (_: unknown, row: User) => formatDateInZone(row.createdAt, timezone),
     },
     {
       key: "actions",

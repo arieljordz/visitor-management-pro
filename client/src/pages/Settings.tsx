@@ -2,16 +2,26 @@ import React from "react";
 import PageHeader from "@/components/common/PageHeader";
 import ProfileSettings from "@/components/settings/ProfileSettings";
 import SecuritySettings from "@/components/settings/SecuritySettings";
+import SiteSettings from "@/components/settings/SiteSettings";
+import { useAuth } from "@/contexts/AuthContext";
 
-// Site and notification settings arrive with later phases (see docs/ROADMAP.md).
-const Settings: React.FC = () => (
-  <div className="p-6">
-    <PageHeader title="Settings" description="Manage your profile and password." />
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <ProfileSettings />
-      <SecuritySettings />
+const Settings: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole("admin");
+
+  return (
+    <div className="p-6">
+      <PageHeader
+        title="Settings"
+        description={isAdmin ? "Manage your profile, password and site." : "Manage your profile and password."}
+      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <ProfileSettings />
+        <SecuritySettings />
+        {isAdmin && <SiteSettings />}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export default Settings;

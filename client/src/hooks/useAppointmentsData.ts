@@ -16,16 +16,14 @@ export const useAppointmentsData = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(5);
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortColumn, setSortColumn] = useState<keyof Appointment | "createdAt">(
-    "createdAt"
-  );
+  const [sortColumn, setSortColumn] = useState<AppointmentSortColumn>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
 
   // Debounced search term
   const debouncedSearchTerm = useDebouncedValue(searchTerm, 500);
 
   const handleSort = useCallback(
-    (column: keyof Appointment | "createdAt") => {
+    (column: AppointmentSortColumn) => {
       setSortOrder((prev) =>
         sortColumn === column ? (prev === "asc" ? "desc" : "asc") : "asc"
       );
@@ -49,7 +47,7 @@ export const useAppointmentsData = () => {
         page: currentPage,
         limit: itemsPerPage,
         search: debouncedSearchTerm,
-        sortColumn: sortColumn as AppointmentSortColumn,
+        sortColumn,
         sortOrder,
       }),
     placeholderData: keepPreviousData,
