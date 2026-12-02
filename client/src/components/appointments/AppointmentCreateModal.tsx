@@ -1,135 +1,170 @@
 // AppointmentCreateModal.tsx
-import React, { useEffect, useState } from "react";
+// The form moves to react-hook-form + zod in Phase 4 (roadmap).
+import React, { useCallback, useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-
-import type {
-  Appointment,
-  AppointmentFormData,
-} from "@/types/appointment.types";
-import { Visitor } from "@/types/visitor.types";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import AsyncCombobox, { type ComboOption } from "@/components/common/AsyncCombobox";
+import { useAuth } from "@/contexts/AuthContext";
+import visitorsService from "@/services/visitors.service";
+import usersService from "@/services/users.service";
+import type { Appointment, AppointmentFormData, AppointmentStatus } from "@/types/appointment.types";
+import type { Visitor } from "@/types/visitor.types";
 
 interface AppointmentCreateModalProps {
   isOpen: boolean;
   editingAppointment: Appointment | null;
-  visitors: Visitor[];
   onCancel: () => void;
   onSave: (appointment: AppointmentFormData) => void | Promise<void>;
 }
 
+const visitorLabel = (v: Pick<Visitor, "fullname" | "firstname" | "lastname">) =>
+  v.fullname || [v.firstname, v.lastname].filter(Boolean).join(" ");
+
+const emptyForm: AppointmentFormData = { visitorId: "", hostId: "", purpose: "", visitDate: "", status: "pending" };
+
 const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
   isOpen,
   editingAppointment,
-  visitors,
   onCancel,
   onSave,
 }) => {
-  const [formData, setFormData] = useState<AppointmentFormData>({
-    visitorId: "",
-    purpose: "",
-    visitDate: "",
-    status: "pending" as "pending" | "approved" | "declined",
-  });
+  const { user } = useAuth();
+  const [formData, setFormData] = useState<AppointmentFormData>(emptyForm);
+  const [visitorOption, setVisitorOption] = useState<ComboOption | null>(null);
+  const [hostOption, setHostOption] = useState<ComboOption | null>(null);
+  const [errors, setErrors] = useState<{ visitorId?: string; hostId?: string }>({});
 
-  // Prefill when editing
+  // Prefill when opening
   useEffect(() => {
+    if (!isOpen) return;
+    setErrors({});
     if (editingAppointment) {
+      const v = editingAppointment.visitorId;
+      const h = editingAppointment.hostId;
       setFormData({
-        visitorId: editingAppointment.visitorId.id, // ✅ store id only
+        visitorId: v?.id ?? "",
+        hostId: h?.id ?? "",
         purpose: editingAppointment.purpose,
-        visitDate: editingAppointment.visitDate.split("T")[0], // ✅ date only
+        visitDate: editingAppointment.visitDate.split("T")[0],
         status: editingAppointment.status,
       });
+      setVisitorOption(v ? { value: v.id, label: visitorLabel(v), description: v.email } : null);
+      setHostOption(h ? { value: h.id, label: h.name, description: h.email } : null);
     } else {
-      setFormData({
-        visitorId: "",
-        purpose: "",
-        visitDate: "",
-        status: "pending",
-      });
+      setFormData({ ...emptyForm, hostId: user?.id ?? "" });
+      setVisitorOption(null);
+      setHostOption(user ? { value: user.id, label: user.name, description: user.email } : null);
     }
-  }, [editingAppointment]);
+  }, [isOpen, editingAppointment, user]);
 
-  const handleChange = (key: keyof typeof formData, value: string) => {
+  const handleChange = (key: keyof AppointmentFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
+  const fetchVisitors = useCallback(async (search: string): Promise<ComboOption[]> => {
+    const { items } = await visitorsService.getAll({ search, limit: 10, sortColumn: "fullname", sortOrder: "asc" });
+    return items.map((v) => ({
+      value: v.id,
+      label: visitorLabel(v),
+      description: [v.email, v.company].filter(Boolean).join(" · "),
+    }));
+  }, []);
+
+  const fetchHosts = useCallback(async (search: string): Promise<ComboOption[]> => {
+    const { items } = await usersService.getAll({ search, limit: 10, sortColumn: "name", sortOrder: "asc" });
+    return items.map((u) => ({ value: u.id, label: u.name, description: u.email }));
+  }, []);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: typeof errors = {};
+    if (!formData.visitorId) nextErrors.visitorId = "Select a visitor";
+    if (!formData.hostId) nextErrors.hostId = "Select a host";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
     onSave(formData);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={onCancel}>
-      <DialogContent
-        className="sm:max-w-md"
-        onInteractOutside={(e) => e.preventDefault()}
-      >
+      <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>
-            {editingAppointment ? "Edit Appointment" : "Create New Appointment"}
-          </DialogTitle>
+          <DialogTitle>{editingAppointment ? "Edit Appointment" : "Create New Appointment"}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 🔹 Select Visitor */}
+          {/* Visitor (server-side search) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="appointment-visitor" className="mb-1 block text-sm font-medium">
               Visitor
             </label>
-            <Select
+            <AsyncCombobox
+              id="appointment-visitor"
+              queryKey="visitor-options"
+              fetchOptions={fetchVisitors}
               value={formData.visitorId}
-              onValueChange={(val) => handleChange("visitorId", val)}
-              required
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select a visitor" />
-              </SelectTrigger>
-              <SelectContent>
-                {visitors.map((v) => (
-                  <SelectItem key={v.id} value={v.id}>
-                    {v.fullname}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              selected={visitorOption}
+              onChange={(option) => {
+                setVisitorOption(option);
+                handleChange("visitorId", option?.value ?? "");
+              }}
+              placeholder="Select a visitor"
+              searchPlaceholder="Search by name, email or company..."
+              emptyText="No visitors found."
+              invalid={!!errors.visitorId}
+            />
+            {errors.visitorId && <p className="mt-1 text-sm text-destructive">{errors.visitorId}</p>}
           </div>
 
-          {/* 🔹 Purpose */}
+          {/* Host */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="appointment-host" className="mb-1 block text-sm font-medium">
+              Host
+            </label>
+            <AsyncCombobox
+              id="appointment-host"
+              queryKey="host-options"
+              fetchOptions={fetchHosts}
+              value={formData.hostId ?? ""}
+              selected={hostOption}
+              onChange={(option) => {
+                setHostOption(option);
+                handleChange("hostId", option?.value ?? "");
+              }}
+              placeholder="Select a host"
+              searchPlaceholder="Search by name or email..."
+              emptyText="No users found."
+              invalid={!!errors.hostId}
+            />
+            {errors.hostId && <p className="mt-1 text-sm text-destructive">{errors.hostId}</p>}
+          </div>
+
+          {/* Purpose */}
+          <div>
+            <label htmlFor="appointment-purpose" className="mb-1 block text-sm font-medium">
               Purpose
             </label>
             <Input
+              id="appointment-purpose"
               type="text"
               value={formData.purpose}
               onChange={(e) => handleChange("purpose", e.target.value)}
               placeholder="Enter purpose of visit"
+              maxLength={200}
               required
             />
           </div>
 
-          {/* 🔹 Visit Date */}
+          {/* Visit Date */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="appointment-date" className="mb-1 block text-sm font-medium">
               Visit Date
             </label>
             <Input
+              id="appointment-date"
               type="date"
               value={formData.visitDate}
               onChange={(e) => handleChange("visitDate", e.target.value)}
@@ -137,20 +172,13 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
             />
           </div>
 
-          {/* 🔹 Status (only on edit) */}
+          {/* Status (only on edit) */}
           {editingAppointment && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Status
-              </label>
+              <label className="mb-1 block text-sm font-medium">Status</label>
               <Select
                 value={formData.status}
-                onValueChange={(val) =>
-                  handleChange(
-                    "status",
-                    val as "pending" | "approved" | "declined"
-                  )
-                }
+                onValueChange={(val) => handleChange("status", val as AppointmentStatus)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select status" />
@@ -164,7 +192,6 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
             </div>
           )}
 
-          {/* 🔹 Footer */}
           <DialogFooter className="mt-6 flex justify-end space-x-3">
             <Button variant="outline" type="button" onClick={onCancel}>
               Cancel

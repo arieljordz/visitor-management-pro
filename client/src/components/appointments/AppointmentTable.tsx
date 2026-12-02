@@ -40,10 +40,10 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       render: (_: any, row: Appointment) => row.visitorId?.email,
     },
     {
-      key: "visitorPhone",
-      header: "Phone",
-      sortable: false,
-      render: (_: any, row: Appointment) => row.visitorId?.phone,
+      key: "host",
+      header: "Host",
+      sortable: true,
+      render: (_: any, row: Appointment) => row.hostId?.name || "-",
     },
     {
       key: "visitorCompany",
