@@ -10,6 +10,15 @@ import type { ListQuery } from "../utils/validators";
 import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
 import type { AuthUser } from "../types/auth.types";
 import { requireSiteId } from "./site.service";
+import Visit from "../models/Visit.model";
+import { findOrCreateVisitor, type VisitorInput } from "./visitor.service";
+import { createVisit, transitionVisit } from "./visit.service";
+import {
+  notify,
+  sendAppointmentDeclined,
+  sendAppointmentRequest,
+  sendVisitInvitation,
+} from "./appointmentNotifications";
 
 const notFound = () => new AppError("Appointment not found", 404);
 
@@ -53,10 +62,20 @@ const toAppointmentDto = (row: any) => {
  * A plain find() cannot filter on "visitorId.fullname" because the refs are not
  * populated at query time, so this joins with $lookup first and then matches.
  */
-export const listAppointments = async (q: ListQuery<AppointmentSortColumn>, viewer: AuthUser) => {
+export type AppointmentListQuery = ListQuery<AppointmentSortColumn> & {
+  status?: AppointmentStatus;
+  hostId?: string;
+};
+
+export const listAppointments = async (q: AppointmentListQuery, viewer: AuthUser) => {
   const term = q.search ?? q.q;
+  const filters = {
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.hostId ? { hostId: new Types.ObjectId(q.hostId) } : {}),
+  };
   const pipeline: PipelineStage[] = [
-    { $match: scopeFilter(viewer) },
+    // Scope last, so a host's own-appointments rule wins over a hostId filter.
+    { $match: { ...filters, ...scopeFilter(viewer) } },
     { $lookup: { from: Visitor.collection.name, localField: "visitorId", foreignField: "_id", as: "visitor" } },
     { $unwind: { path: "$visitor", preserveNullAndEmptyArrays: true } },
     {
@@ -125,61 +144,169 @@ const assertRefsExist = async (siteId: string, visitorId?: string, hostId?: stri
 };
 
 export interface CreateAppointmentInput {
-  visitorId: string;
+  visitorId?: string;
+  /** A new visitor's details instead of visitorId; matched by email, then phone. */
+  visitor?: VisitorInput;
   hostId?: string;
   purpose: string;
   scheduledAt: Date;
 }
 
+const changedByOther = () => new AppError("The appointment was changed by someone else; reload and try again", 409);
+
+const findScoped = async (id: string, viewer: AuthUser) => {
+  const appointment = await Appointment.findOne({ _id: id, ...scopeFilter(viewer) });
+  if (!appointment) throw notFound();
+  return appointment;
+};
+
+/** What approval sets up: the expected visit, then the visitor's invitation in the background. */
+const onApproved = async (appointment: InstanceType<typeof Appointment>) => {
+  const visit = await createVisit({
+    visitorId: String(appointment.visitorId),
+    hostId: String(appointment.hostId),
+    siteId: String(appointment.siteId),
+    purpose: appointment.purpose,
+    type: "pre_registered",
+    appointmentId: String(appointment._id),
+    expectedAt: appointment.scheduledAt,
+  });
+  void notify("visitInvitation", () => sendVisitInvitation(String(visit._id)));
+};
+
+/**
+ * Booking for yourself is approved at once: nobody else has to agree.
+ * Booking for another host waits for that host, who gets an email.
+ */
 export const createAppointment = async (input: CreateAppointmentInput, viewer: AuthUser) => {
   const siteId = requireSiteId(viewer);
   // Hosts can only book for themselves; others pick a host (default: themselves).
   const hostId = viewer.role === "host" ? viewer.id : (input.hostId ?? viewer.id);
   await assertRefsExist(siteId, input.visitorId, hostId);
-  // Phase 4 auto-approves a host's own booking and notifies the host otherwise.
-  const created = await Appointment.create({ ...input, hostId, siteId, createdBy: viewer.id, status: "pending" });
+  const visitorId = input.visitor
+    ? String((await findOrCreateVisitor(input.visitor, siteId)).visitor._id)
+    : input.visitorId!;
+
+  const selfBooked = hostId === viewer.id;
+  const created = await Appointment.create({
+    visitorId,
+    hostId,
+    siteId,
+    createdBy: viewer.id,
+    purpose: input.purpose,
+    scheduledAt: input.scheduledAt,
+    status: selfBooked ? "approved" : "pending",
+    ...(selfBooked ? { decidedAt: new Date(), decidedBy: viewer.id } : {}),
+  });
+
+  if (selfBooked) await onApproved(created);
+  else void notify("appointmentRequest", () => sendAppointmentRequest(created.id));
   return getAppointment(created.id, viewer);
 };
 
-export type UpdateAppointmentInput = Partial<CreateAppointmentInput & { status: AppointmentStatus }>;
+export type UpdateAppointmentInput = Partial<Pick<CreateAppointmentInput, "visitorId" | "hostId" | "purpose" | "scheduledAt">>;
 
-const CLOSED: readonly AppointmentStatus[] = ["declined", "cancelled"];
-
-/** Only the whitelisted fields from updateAppointmentSchema reach this function. */
+/**
+ * Only the whitelisted fields from updateAppointmentSchema reach this function.
+ * Status changes go through approve / decline / cancel.
+ */
 export const updateAppointment = async (id: string, input: UpdateAppointmentInput, viewer: AuthUser) => {
   if (viewer.role === "host" && input.hostId && input.hostId !== viewer.id) {
     throw new AppError("Hosts cannot reassign an appointment to another host", 403);
   }
-  const scope = scopeFilter(viewer);
-  const current = await Appointment.findOne({ _id: id, ...scope });
-  if (!current) throw notFound();
-
-  const { status, ...fields } = input;
-  const statusChange = status !== undefined && status !== current.status;
-  if (CLOSED.includes(current.status) && Object.keys(fields).length > 0) {
+  const current = await findScoped(id, viewer);
+  if (current.status === "declined" || current.status === "cancelled") {
     throw new AppError(`A ${current.status} appointment can no longer be edited`, 409);
   }
-  if (statusChange) assertTransition("appointment", APPOINTMENT_TRANSITIONS, current.status, status);
-  await assertRefsExist(String(current.siteId), fields.visitorId, fields.hostId);
-
-  const set: Record<string, unknown> = { ...fields };
-  if (statusChange) {
-    set.status = status;
-    if (status === "approved" || status === "declined") Object.assign(set, { decidedAt: new Date(), decidedBy: viewer.id });
+  const changed = (Object.keys(input) as (keyof UpdateAppointmentInput)[]).filter((k) => {
+    const next = input[k];
+    if (next === undefined) return false;
+    const prev = current[k];
+    return next instanceof Date ? next.getTime() !== (prev as Date)?.getTime() : String(next) !== String(prev);
+  });
+  if (current.status === "approved" && changed.includes("hostId")) {
+    // The new host never agreed to it.
+    throw new AppError("An approved appointment cannot change host; cancel it and book a new one", 409, [
+      { field: "hostId", message: "Cancel and book a new appointment to change the host" },
+    ]);
   }
-  // Conditional on the status read, so two people deciding at once cannot both win.
+  await assertRefsExist(String(current.siteId), input.visitorId, input.hostId);
+
+  // Conditional on the status read, so a concurrent approve or cancel cannot be overwritten.
   const updated = await Appointment.findOneAndUpdate(
-    { _id: id, ...scope, status: current.status },
-    { $set: set },
+    { _id: id, ...scopeFilter(viewer), status: current.status },
+    { $set: input },
     { new: true, runValidators: true },
   );
-  if (!updated) throw new AppError("The appointment was changed by someone else; reload and try again", 409);
+  if (!updated) throw changedByOther();
+
+  // Keep the expected visit in step; re-send the invitation when the visitor or time changed.
+  if (updated.status === "approved" && changed.length) {
+    const visit = await Visit.findOneAndUpdate(
+      { appointmentId: updated._id, status: "expected" },
+      { $set: { visitorId: updated.visitorId, purpose: updated.purpose, expectedAt: updated.scheduledAt } },
+      { new: true },
+    );
+    if (visit && (changed.includes("scheduledAt") || changed.includes("visitorId"))) {
+      void notify("visitInvitation", () => sendVisitInvitation(String(visit._id)));
+    }
+  }
+  return getAppointment(id, viewer);
+};
+
+/** Moves an appointment to `to` if the rules allow it and nobody changed it meanwhile. */
+const changeStatus = async (id: string, to: AppointmentStatus, viewer: AuthUser, extra: Record<string, unknown> = {}) => {
+  const current = await findScoped(id, viewer);
+  assertTransition("appointment", APPOINTMENT_TRANSITIONS, current.status, to);
+  const updated = await Appointment.findOneAndUpdate(
+    { _id: current._id, status: current.status },
+    { $set: { status: to, ...extra } },
+    { new: true },
+  );
+  if (!updated) throw changedByOther();
+  return updated;
+};
+
+/** Host (own) or admin. Creates the expected visit and emails the visitor their QR. */
+export const approveAppointment = async (id: string, viewer: AuthUser) => {
+  const updated = await changeStatus(id, "approved", viewer, { decidedAt: new Date(), decidedBy: viewer.id });
+  await onApproved(updated);
+  return getAppointment(id, viewer);
+};
+
+/** Host (own) or admin. Tells whoever booked it, with the reason if one was given. */
+export const declineAppointment = async (id: string, viewer: AuthUser, reason?: string) => {
+  await changeStatus(id, "declined", viewer, {
+    decidedAt: new Date(),
+    decidedBy: viewer.id,
+    ...(reason ? { declineReason: reason } : {}),
+  });
+  void notify("appointmentDeclined", () => sendAppointmentDeclined(id, reason));
+  return getAppointment(id, viewer);
+};
+
+/** Host (own) or admin. Also cancels the expected visit; refused once the visitor has arrived. */
+export const cancelAppointment = async (id: string, viewer: AuthUser) => {
+  const current = await findScoped(id, viewer);
+  const visit = await Visit.findOne({ appointmentId: current._id });
+  if (visit && visit.status !== "expected" && visit.status !== "cancelled") {
+    throw new AppError(`The visit is already ${visit.status.replace("_", " ")}, so it can't be cancelled`, 409, [
+      { field: "status", message: `Visit is ${visit.status}` },
+    ]);
+  }
+  await changeStatus(id, "cancelled", viewer);
+  if (visit?.status === "expected") await transitionVisit(String(visit._id), "cancelled", { actorId: viewer.id });
   return getAppointment(id, viewer);
 };
 
 export const deleteAppointment = async (id: string, viewer: AuthUser) => {
-  const appointment = await Appointment.findOneAndDelete({ _id: id, ...scopeFilter(viewer) });
-  if (!appointment) throw notFound();
+  const current = await findScoped(id, viewer);
+  // A visit with history belongs in the reports; only an untouched one goes with the appointment.
+  if (await Visit.exists({ appointmentId: current._id, status: { $nin: ["expected", "cancelled"] } })) {
+    throw new AppError("This appointment has a recorded visit and can't be deleted", 409);
+  }
+  await Visit.deleteMany({ appointmentId: current._id });
+  await current.deleteOne();
 };
 
 export const appointmentStats = async (viewer: AuthUser) => {

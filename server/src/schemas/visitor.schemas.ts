@@ -28,5 +28,7 @@ export const visitorSortColumns = ["createdAt", "fullname", "firstname", "lastna
 
 export const listVisitorsSchema = { query: listQuery([...visitorSortColumns]) };
 export const visitorIdSchema = { params: idParams };
-export const createVisitorSchema = { body: visitorFields(undefined) };
+/** A new visitor's details (also accepted inline when booking an appointment). */
+export const newVisitorBody = visitorFields(undefined);
+export const createVisitorSchema = { body: newVisitorBody };
 export const updateVisitorSchema = { params: idParams, body: visitorFields(null).partial() };

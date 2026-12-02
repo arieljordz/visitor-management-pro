@@ -32,6 +32,7 @@ const appointmentSchema = new Schema<IAppointmentDocument>(
     status: { type: String, enum: APPOINTMENT_STATUSES, default: "pending" },
     decidedAt: { type: Date, default: null },
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    declineReason: { type: String, trim: true, maxlength: 300 },
   },
   {
     timestamps: true,
