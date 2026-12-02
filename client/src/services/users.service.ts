@@ -1,6 +1,6 @@
 import type { User, UsersResponse } from "@/types/user.types";
 
-const API_BASE_URL = import.meta.env.VITE_BASE_API_URL || "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000";
 const API_ENDPOINTS = {
   users: `${API_BASE_URL}/api/users`,
   stats: `${API_BASE_URL}/api/users/stats`,
@@ -90,7 +90,6 @@ class UsersService {
         body: JSON.stringify(payload),
       }
     );
-    console.log("Updateres:", res);
     const data: User = await res.json();
     if (!res.ok)
       throw new Error((data as any).message || "Failed to update user");

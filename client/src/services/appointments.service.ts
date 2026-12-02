@@ -1,6 +1,6 @@
 import type { Appointment, AppointmentsResponse, AppointmentFormData } from "@/types/appointment.types";
 
-const API_BASE_URL = import.meta.env.VITE_BASE_API_URL || "http://localhost:5000";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000";
 const API_ENDPOINTS = {
   appointments: `${API_BASE_URL}/api/appointments`,
   stats: `${API_BASE_URL}/api/appointments/stats`,
@@ -90,7 +90,6 @@ class AppointmentsService {
         body: JSON.stringify(payload),
       }
     );
-    console.log("Updateres:", res);
     const data: Appointment = await res.json();
     if (!res.ok)
       throw new Error((data as any).message || "Failed to update appointment");
