@@ -1,16 +1,18 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faTachometerAlt, // Dashboard
-  faUsers,         // Users
-  faUserFriends,   // Visitors
-  faCalendarAlt,   // Appointments
-  faChartLine,     // Analytics
-  faFileAlt,       // Reports
-  faCog,           // Settings
-} from "@fortawesome/free-solid-svg-icons";
-import { Building2 } from "lucide-react";
+  Building2,
+  CalendarDays,
+  Contact,
+  FileText,
+  LayoutDashboard,
+  LineChart,
+  ScanLine,
+  Settings,
+  UserCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useSidebar } from "@/contexts/SidebarContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { canAccess, type PageKey } from "@/lib/access";
@@ -18,28 +20,20 @@ import { canAccess, type PageKey } from "@/lib/access";
 interface MenuItem {
   id: PageKey;
   label: string;
-  icon: any;
+  icon: LucideIcon;
   path: string;
 }
 
 const menuItems: MenuItem[] = [
-  {
-    id: "dashboard",
-    label: "Dashboard",
-    icon: faTachometerAlt,
-    path: "/dashboard",
-  },
-  { id: "users", label: "Users", icon: faUsers, path: "/users" },
-  { id: "visitors", label: "Visitors", icon: faUserFriends, path: "/visitors" },
-  { id: "appointments", label: "Appointments", icon: faCalendarAlt, path: "/appointments" },
-  {
-    id: "analytics",
-    label: "Analytics",
-    icon: faChartLine,
-    path: "/analytics",
-  },
-  { id: "reports", label: "Reports", icon: faFileAlt, path: "/reports" },
-  { id: "settings", label: "Settings", icon: faCog, path: "/settings" },
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, path: "/dashboard" },
+  { id: "frontDesk", label: "Front Desk", icon: ScanLine, path: "/front-desk" },
+  { id: "onSite", label: "On Site", icon: UserCheck, path: "/on-site" },
+  { id: "appointments", label: "Appointments", icon: CalendarDays, path: "/appointments" },
+  { id: "visitors", label: "Visitors", icon: Contact, path: "/visitors" },
+  { id: "users", label: "Users", icon: Users, path: "/users" },
+  { id: "analytics", label: "Analytics", icon: LineChart, path: "/analytics" },
+  { id: "reports", label: "Reports", icon: FileText, path: "/reports" },
+  { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];
 
 const Sidebar: React.FC = () => {
@@ -95,10 +89,7 @@ const Sidebar: React.FC = () => {
                       }`
                     }
                   >
-                    <FontAwesomeIcon
-                      icon={item.icon}
-                      className={`h-5 w-5 ${isOpen ? "mr-3" : "mx-auto"}`}
-                    />
+                    <item.icon className={`h-5 w-5 shrink-0 ${isOpen ? "mr-3" : "mx-auto"}`} aria-hidden />
                     {/* Show label only when expanded OR on mobile */}
                     <span
                       className={`transition-all duration-200 ${
