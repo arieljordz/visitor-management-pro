@@ -87,7 +87,7 @@ The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRou
 
 ## 5. Data model (Mongoose)
 
-All models have `timestamps`. `siteId` refs are required where shown; the seed creates one default site.
+All models have `timestamps`. `siteId` refs are required where shown; the seed creates one default site. Every visitor, appointment and visit query is limited to the viewer's site (`requireSiteId` in `site.service.ts`; an account without a site gets a 409 until `npm run migrate:sites` runs).
 
 **Site**: `name`, `address?`, `timezone` (IANA, e.g. `Asia/Manila`), `badgeLabelSize` enum `4x3|62mm` (default `4x3`).
 
@@ -110,6 +110,11 @@ Visit: expected → checked_in → checked_out
        expected → no_show | cancelled
        walk-in: created directly as checked_in
 ```
+The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `client/src/types/appointment.types.ts`). Services call `assertTransition`, so an invalid change is a `409` with `errors: [{ field: "status" }]`. Updates are conditional on the status that was read, so two people changing the same record at once cannot both succeed. `visit.service.ts` stamps `checkInAt/checkedInBy` and `checkOutAt/checkedOutBy` (`autoCheckedOut` for the nightly job). Approving or declining an appointment sets `decidedAt/decidedBy`; a declined or cancelled appointment can no longer be edited.
+
+**Visitor matching:** `findOrCreateVisitor` (visitor.service) matches at the same site by email (case-insensitive), then by phone digits; a match only fills in missing fields. Empty optional fields are omitted on create and cleared on update.
+
+**Time zones:** dates are stored in UTC. The client shows them in the site's `timezone` (`client/src/lib/datetime.ts`, `useSite`), and the appointment form converts a site-local date and time to UTC before sending `scheduledAt`.
 
 ## 6. API (all under `/api`)
 
@@ -121,8 +126,8 @@ Visit: expected → checked_in → checked_out
 | `GET /auth/invite/:token` · `POST /auth/accept-invite` | public | validate token, then set password |
 | `GET/PATCH /users/me` · `PATCH /users/me/password` | auth | |
 | `GET /users` · `GET /users/stats` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (active hosts, id/name/email only). Users are deactivated, never deleted: there is no `PUT` or `DELETE /users/:id` |
-| `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` | admin, receptionist | `?q=` search |
-| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only. Today the update is still `PUT`, `GET /appointments/stats` is admin/receptionist and `DELETE` is admin-only; the client hides "Add appointment" from hosts until Phase 4 lets them enter a visitor inline |
+| `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` · `GET /visitors/stats` | admin, receptionist | `?search=`; only `firstname` and `lastname` are required; stats are `totalVisitors`, `totalCompanies`, `newThisWeek` |
+| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only. Body uses `scheduledAt` (ISO date-time; sort column `scheduledAt`). Today the update is still `PUT` (status changes follow the transitions above), `GET /appointments/stats` is admin/receptionist and `DELETE` is admin-only; the client hides "Add appointment" from hosts until Phase 4 lets them enter a visitor inline |
 | `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | |
 | `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
 | `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | |
@@ -132,7 +137,7 @@ Visit: expected → checked_in → checked_out
 | `GET /visits/:id/badge` | admin, receptionist | badge data and QR data URL |
 | `GET /visits/export.csv` | admin, receptionist | same filters as `GET /visits` |
 | `GET /dashboard/summary` | all (scoped for hosts) | |
-| `GET/PATCH /sites/:id` | admin (GET: all) | |
+| `GET/PATCH /sites/:id` | admin (GET: all) | non-admins can read only their own site; PATCH takes `name`, `address`, `timezone` (IANA, validated), `badgeLabelSize` |
 
 ## 7. Email
 
@@ -154,5 +159,5 @@ QR images are generated server-side with `qrcode`, encoding only `qrToken`.
   ```
   The browser only ever talks to the Vercel origin, so the refresh cookie is first-party.
 - **Server → Render** web service (root `server/`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`). Always on, so `node-cron` runs reliably. Set `trust proxy`.
-- **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed`.
+- **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
 - Env vars are set in the Vercel and Render dashboards, never committed.
