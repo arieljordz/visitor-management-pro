@@ -9,15 +9,23 @@ Legend: `[ ]` todo · `[x]` done
 ## Phase 0 — Security and repo hygiene
 **Manual step for the owner, outside the code:** rotate the MongoDB Atlas user password, generate new `JWT_SECRET` / `JWT_REFRESH_SECRET`, and revoke the Google API key. Then reset the database.
 
-- [ ] `git rm --cached server/.env client/src/.env`; add a root `.gitignore` (node_modules, dist, .env*, !.env.example, coverage)
-- [ ] Add `server/.env.example` and `client/.env.example` (names only, from ARCHITECTURE §2–3)
-- [ ] Move the client env file to `client/.env`; rename the variable to `VITE_API_BASE_URL` everywhere
-- [ ] Remove the debug `console.log`s (env dump in `App.tsx`, `Updateres:` in services)
-- [ ] Add the root `README.md` and `CLAUDE.md`; delete the Lovable `client/README.md` and the unused `pages/Index.tsx`
-- [ ] Make the server `clean` script cross-platform (`rimraf`); add a server `lint` script and ESLint config
-- [ ] Set up Vitest in both apps with one passing smoke test each; add `npm test` scripts
+- [x] `git rm --cached server/.env client/src/.env`; add a root `.gitignore` (node_modules, dist, .env*, !.env.example, coverage)
+- [x] Add `server/.env.example` and `client/.env.example` (names only, from ARCHITECTURE §2–3)
+- [x] Move the client env file to `client/.env`; rename the variable to `VITE_API_BASE_URL` everywhere
+- [x] Remove the debug `console.log`s (env dump in `App.tsx`, `Updateres:` in services)
+- [x] Add the root `README.md` and `CLAUDE.md`; delete the Lovable `client/README.md` and the unused `pages/Index.tsx`
+- [x] Make the server `clean` script cross-platform (`rimraf`); add a server `lint` script and ESLint config
+- [x] Set up Vitest in both apps with one passing smoke test each; add `npm test` scripts
 
 **Acceptance:** `git ls-files | grep .env` shows only `.env.example` files · both apps build · `npm test` passes in both · the client reads `VITE_API_BASE_URL` in dev.
+
+**Notes (Phase 0, 2026-12-02):**
+- The owner still has to do the manual rotation above. The old `.env` values remain in git history, so untracking the files does not make them safe.
+- `server/node_modules` was tracked too; it is now untracked.
+- The root `README.md` and `CLAUDE.md` already existed.
+- `server/.env.example` also lists the legacy `CLIENT_URL`, which `app.ts` reads until Phase 1 moves CORS to `CLIENT_URLS`.
+- Lint baseline: the server has 0 errors (26 warnings). The client has 45 errors that were already there, mostly `any` in `services/*.ts`, which Phase 1 rewrites.
+- The unused `VITE_GOOGLE_API_KEY` is kept only as a comment in the local `client/.env`; revoke it.
 
 ## Phase 1 — Fix the existing code and unify the API client
 - [ ] Server: `app.use(cookieParser())`, compression, `trust proxy`, `GET /api/health`, CORS allow-list from `CLIENT_URLS`
