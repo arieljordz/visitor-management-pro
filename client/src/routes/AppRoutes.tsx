@@ -14,6 +14,9 @@ import Users from "@/pages/Users";
 import Visitors from "@/pages/Visitors";
 import Appointments from "@/pages/Appointments";
 import Settings from "@/pages/Settings";
+import FrontDesk from "@/pages/FrontDesk";
+import OnSite from "@/pages/OnSite";
+import VisitBadge from "@/pages/VisitBadge";
 import NotFound from "@/pages/NotFound";
 
 const publicPage = (element: React.ReactNode) => <PublicRoute>{element}</PublicRoute>;
@@ -33,6 +36,10 @@ const AppRoutes: React.FC = () => (
     {/* Protected */}
     <Route path="/" element={page(<Navigate to="/dashboard" replace />)} />
     <Route path="/dashboard" element={page(<Dashboard />, PAGE_ROLES.dashboard)} />
+    <Route path="/front-desk" element={page(<FrontDesk />, PAGE_ROLES.frontDesk)} />
+    <Route path="/on-site" element={page(<OnSite />, PAGE_ROLES.onSite)} />
+    {/* Print view: rendered without the app shell (see AppLayout). */}
+    <Route path="/visits/:id/badge" element={page(<VisitBadge />, PAGE_ROLES.frontDesk)} />
     <Route path="/users" element={page(<Users />, PAGE_ROLES.users)} />
     <Route path="/visitors" element={page(<Visitors />, PAGE_ROLES.visitors)} />
     <Route path="/appointments" element={page(<Appointments />, PAGE_ROLES.appointments)} />
