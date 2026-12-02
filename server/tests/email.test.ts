@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { envSchema } from "../src/config/env";
 import { ResendEmailProvider } from "../src/services/email/resend.provider";
 import { notify } from "../src/services/appointmentNotifications";
+import { qrPng, qrTerminal } from "../src/utils/qr";
+import { generateQrToken } from "../src/services/visit.service";
 
 const base = {
   JWT_SECRET: "x".repeat(32),
@@ -60,5 +62,18 @@ describe("EMAIL_PROVIDER=resend configuration", () => {
 describe("notify", () => {
   it("swallows a failing task", async () => {
     await expect(notify("test", () => Promise.reject(new Error("boom")))).resolves.toBeUndefined();
+  });
+});
+
+describe("QR codes", () => {
+  it("renders the console preview for any token (regression: margin 1 threw)", async () => {
+    for (let i = 0; i < 50; i++) {
+      const token = generateQrToken();
+      expect((await qrTerminal(token)).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("makes a PNG", async () => {
+    expect((await qrPng(generateQrToken())).subarray(1, 4).toString()).toBe("PNG");
   });
 });
