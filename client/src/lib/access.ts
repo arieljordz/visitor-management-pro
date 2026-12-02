@@ -9,6 +9,8 @@ export const PAGE_ROLES = {
   dashboard: ALL_ROLES,
   appointments: ALL_ROLES,
   settings: ALL_ROLES,
+  frontDesk: ["admin", "receptionist"],
+  onSite: ["admin", "receptionist"],
   visitors: ["admin", "receptionist"],
   reports: ["admin", "receptionist"],
   users: ["admin"],
