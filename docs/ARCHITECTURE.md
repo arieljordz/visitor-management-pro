@@ -1,0 +1,148 @@
+# Visitor Management Pro — Architecture
+
+See [PRD.md](PRD.md) for the product and [ROADMAP.md](ROADMAP.md) for build order.
+
+## 1. Repository layout
+
+Two independent apps, no workspaces:
+
+```
+/
+├─ client/   React 18 + TypeScript + Vite 5 (shadcn/ui, Tailwind 3)
+├─ server/   Node + TypeScript + Express 5 + Mongoose 8
+├─ docs/     PRD, ARCHITECTURE, ROADMAP, BUILD_PROMPT
+├─ CLAUDE.md
+└─ README.md
+```
+
+**Decision:** keep the existing stack and structure. Fix code in place; do not rewrite modules wholesale.
+
+## 2. Frontend (`client/`)
+
+| Concern | Choice |
+|---|---|
+| Build | Vite 5, `@vitejs/plugin-react-swc`, alias `@` → `src` |
+| UI | shadcn/ui + Radix + Tailwind; lucide-react icons (phase out FontAwesome when files are touched) |
+| Routing | react-router-dom v6, role-based route guards |
+| Server state | TanStack React Query v5 |
+| App state | React Context (Auth, Theme, Sidebar) |
+| Forms | **react-hook-form + zod** (migrate existing forms when touched) |
+| Toasts | **sonner only** (remove react-toastify) |
+| HTTP | **one shared API client** `src/lib/api.ts`: base URL, Bearer header, one retry on 401 via `/api/auth/refresh`, typed errors. All `services/*.ts` use it. |
+| QR scan (webcam) | `html5-qrcode` (or equivalent) |
+| Tests | Vitest + Testing Library |
+
+**Env** (in `client/.env`, never `client/src/.env`):
+- `VITE_API_BASE_URL`: empty in production (same origin via the Vercel rewrite); `http://localhost:5000` in dev.
+
+### Routes
+| Path | Roles |
+|---|---|
+| `/login`, `/forgot-password`, `/reset-password/:token`, `/accept-invite/:token` | public |
+| `/dashboard` | all |
+| `/front-desk` (search/scan, check-in, walk-in) | admin, receptionist |
+| `/on-site` | admin, receptionist |
+| `/visits/:id/badge` (print view) | admin, receptionist |
+| `/appointments` | all (hosts see their own) |
+| `/visitors` | admin, receptionist |
+| `/reports` | admin, receptionist |
+| `/users` | admin |
+| `/settings` | all (site section admin only) |
+
+## 3. Backend (`server/`)
+
+- Express 5, helmet, cors (allow-list from `CLIENT_URLS`, comma-separated), **cookie-parser**, compression, **express-rate-limit** on `/api/auth/*`.
+- Layering: `routes → middleware (auth, role, validate) → controllers (thin) → services (business logic) → models`.
+- Validation: **zod** schemas per endpoint via a `validate(schema)` middleware. (Replace express-validator when touching a route.)
+- Errors: one error handler returning `{ success: false, message, errors? }`. Successful responses are `{ success: true, data, meta? }`.
+- Pagination: `?page=&limit=` → `meta: { page, limit, total, totalPages }` (one field name everywhere; the client reads `meta.total`).
+- Config: `src/config/env.ts` parses and validates `process.env` with zod at startup and fails fast.
+- Logging: `src/utils/logger.ts` (pino or console wrapper); no `console.log` of env or tokens.
+- Jobs: `node-cron` in-process, started from `server.ts` (not in tests).
+- Health: `GET /api/health` → `{ ok: true }`.
+- Tests: Vitest + Supertest + `mongodb-memory-server`.
+
+**Env** (in `server/.env`, gitignored; documented in `server/.env.example`):
+`NODE_ENV, PORT, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
+
+## 4. Auth
+
+- **Access token:** JWT (15 min), returned in the JSON body, kept **in memory** on the client (not localStorage), sent as `Authorization: Bearer`.
+- **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the browser sees a single origin (the Vercel rewrite, see §7). On app load the client calls `/api/auth/refresh` to restore the session.
+- Refresh rotation: store a `tokenVersion` on User; bump it on logout-all or password change to revoke.
+- **Invite / reset tokens:** random 32 bytes, stored **hashed** (sha256) with an expiry and `usedAt`, in a `UserToken` collection.
+- Middleware: `protect` (valid JWT plus `isActive`), `restrictTo(...roles)`.
+- Remove the `isEmailVerified` login gate; accepting an invite sets it.
+- Remove public `POST /auth/register` and the hardcoded default password in `POST /users`.
+
+## 5. Data model (Mongoose)
+
+All models have `timestamps`. `siteId` refs are required where shown; the seed creates one default site.
+
+**Site**: `name`, `address?`, `timezone` (IANA, e.g. `Asia/Manila`), `badgeLabelSize` enum `4x3|62mm` (default `4x3`).
+
+**User**: `name`, `email` (unique, lowercase), `password` (select:false), `avatar?`, `role` enum `admin|receptionist|host`, `siteId → Site`, `isActive` (default true), `isEmailVerified`, `tokenVersion` (default 0), `lastLoginAt?`.
+
+**UserToken**: `userId → User`, `type` enum `invite|reset`, `tokenHash`, `expiresAt` (TTL index), `usedAt?`.
+
+**Visitor**: `firstname`, `middlename?`, `lastname`, `fullname` (pre-save), `email?` (indexed, **not unique**), `phone?`, `company?`, `address?`, `siteId → Site`. Text index on fullname, email, company.
+
+**Appointment**: `visitorId → Visitor`, `hostId → User`, `createdBy → User`, `siteId → Site`, `purpose`, `scheduledAt` (Date, UTC), `status` enum `pending|approved|declined|cancelled`, `decidedAt?`, `decidedBy?`.
+
+**Visit**: `visitorId → Visitor`, `hostId → User`, `appointmentId? → Appointment`, `siteId → Site`, `purpose`, `type` enum `pre_registered|walk_in`, `status` enum `expected|checked_in|checked_out|no_show|cancelled`, `expectedAt?`, `checkInAt?`, `checkOutAt?`, `checkedInBy? → User`, `checkedOutBy? → User`, `autoCheckedOut` (bool), `qrToken` (random, unique, indexed). Indexes: `{siteId, status}`, `{siteId, checkInAt}`, `{hostId, expectedAt}`.
+
+### Status transitions
+```
+Appointment: pending → approved | declined;  approved → cancelled
+  (a host creating their own appointment goes straight to approved)
+approved → creates Visit(expected)
+Visit: expected → checked_in → checked_out
+       expected → no_show | cancelled
+       walk-in: created directly as checked_in
+```
+
+## 6. API (all under `/api`)
+
+| Method & path | Roles | Notes |
+|---|---|---|
+| `GET /health` | public | |
+| `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/me` | public / auth | |
+| `POST /auth/forgot-password` · `POST /auth/reset-password` | public | always 200 on forgot |
+| `GET /auth/invite/:token` · `POST /auth/accept-invite` | public | validate token, then set password |
+| `GET/PATCH /users/me` · `PATCH /users/me/password` | auth | |
+| `GET /users` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (host picker) |
+| `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` | admin, receptionist | `?q=` search |
+| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only |
+| `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | |
+| `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
+| `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | |
+| `GET /visits/lookup?q=` | admin, receptionist | matches a QR token or a name/email/company |
+| `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | |
+| `POST /visits/walk-in` | admin, receptionist | find-or-create visitor, then check in |
+| `GET /visits/:id/badge` | admin, receptionist | badge data and QR data URL |
+| `GET /visits/export.csv` | admin, receptionist | same filters as `GET /visits` |
+| `GET /dashboard/summary` | all (scoped for hosts) | |
+| `GET/PATCH /sites/:id` | admin (GET: all) | |
+
+## 7. Email
+
+`src/services/email/` exposes `EmailProvider { send({to, subject, html, text}) }` with:
+- `ConsoleEmailProvider` (dev and tests: logs the message and links),
+- `ResendEmailProvider` (production).
+
+Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request.
+
+QR images are generated server-side with `qrcode`, encoding only `qrToken`.
+
+## 8. Deployment
+
+- **Client → Vercel** (project root `client/`). `vercel.json`:
+  ```json
+  { "rewrites": [
+      { "source": "/api/(.*)", "destination": "https://<render-service>.onrender.com/api/$1" },
+      { "source": "/(.*)", "destination": "/index.html" } ] }
+  ```
+  The browser only ever talks to the Vercel origin, so the refresh cookie is first-party.
+- **Server → Render** web service (root `server/`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`). Always on, so `node-cron` runs reliably. Set `trust proxy`.
+- **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed`.
+- Env vars are set in the Vercel and Render dashboards, never committed.
