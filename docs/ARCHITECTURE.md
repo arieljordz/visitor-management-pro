@@ -173,11 +173,12 @@ QR images are generated server-side with `qrcode` (`utils/qr.ts`), encoding only
 - **Client → Vercel** (project root `client/`). `vercel.json`:
   ```json
   { "rewrites": [
-      { "source": "/api/(.*)", "destination": "https://<render-service>.onrender.com/api/$1" },
+      { "source": "/api/:path*", "destination": "https://visitor-management-pro.onrender.com/api/:path*" },
       { "source": "/(.*)", "destination": "/index.html" } ] }
   ```
-  The browser only ever talks to the Vercel origin, so the refresh cookie is first-party.
-- **Server → Render** web service (root `server/`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`). Always on, so `node-cron` runs reliably. Set `trust proxy`.
+  The browser only ever talks to the Vercel origin, so the refresh cookie is first-party. `VITE_API_BASE_URL` stays unset on Vercel; production builds then call the same origin (`lib/api.ts` never falls back to localhost in a production build). Hashed files under `/assets` are cached for a year.
+- **Server → Render** web service https://visitor-management-pro.onrender.com (root `server/`, build `npm ci --include=dev && npm run build` because TypeScript is a dev dependency and `NODE_ENV=production` would skip it, start `npm start`, health check `/api/health`). An always-on instance, so the hourly job runs. `TRUST_PROXY` (default 1) is the number of proxies in front of the app; requests come browser → Vercel → Render → app, so production uses `2` and `req.ip` (the auth rate limit's key) is the visitor's address rather than Vercel's. Callers who skip Vercel and hit the onrender.com address directly can forge that header to get a fresh rate-limit bucket; passwords and tokens are still checked as usual. The API refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
 - **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
 - **Email → Resend**: verify the sending domain in Resend, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.
-- Env vars are set in the Vercel and Render dashboards, never committed.
+- **First admin:** `npm run create-admin` (in `server/`, run from a workstation against the production database). Prompts for email and name, plus the site's name and time zone if no site exists; creates the admin without a password and emails an invite (72 h). It refuses when an active admin already exists. If the email cannot be sent, it prints the one-time link on that terminal instead (never to the app's logs).
+- Env vars are set in the Vercel and Render dashboards, never committed. The full checklist is in the README's Deploy section.

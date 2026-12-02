@@ -161,13 +161,19 @@ Legend: `[ ]` todo · `[x]` done
 
 ## Phase 7 — Deployment
 - [ ] Render web service for `server/` (build, start, health check, env vars); `trust proxy`
-- [ ] `client/vercel.json` with the `/api/*` rewrite to Render, then the SPA fallback; `VITE_API_BASE_URL` empty in production
+- [x] `client/vercel.json` with the `/api/*` rewrite to Render, then the SPA fallback; `VITE_API_BASE_URL` empty in production
 - [ ] Production `EMAIL_PROVIDER=resend` with a verified sender domain
-- [ ] Seed the production admin with a one-off script (prompts for email; sends an invite)
+- [x] Seed the production admin with a one-off script (prompts for email; sends an invite)
 - [ ] Smoke test in production: login, reload (refresh cookie), invite, pre-register, check-in, badge, check-out, CSV
-- [ ] README deploy section updated
+- [x] README deploy section updated
 
 **Acceptance:** the full smoke test passes on the production URLs.
+
+**Notes (Phase 7, in progress, 2026-12-03):**
+- Repo side done: `client/vercel.json` forwards `/api/*` to https://visitor-management-pro.onrender.com and caches `/assets`; production builds call the same origin when `VITE_API_BASE_URL` is unset (never localhost); `TRUST_PROXY` (2 behind Vercel → Render); the API refuses to start on Render unless `NODE_ENV=production`; `npm run create-admin` (tested, and run by hand against a throwaway database: creates the site and admin, emails the invite, refuses a second admin, changes nothing on "n"); `engines.node >=20`; README Deploy checklist.
+- **Found on the live API (checked read-only):** it runs code from before Phase 1. `/api/health` and the Phase 6 routes return 404, and error responses include stack traces, so it is not running with `NODE_ENV=production` either. Render has not deployed `main` for a while: check auto-deploy and the build log, and use the build command `npm ci --include=dev && npm run build`.
+- Still open, in your Render, Vercel, Atlas and Resend accounts: the Render settings and env vars, a deploy of current `main`, the Vercel project, the verified Resend domain, the first admin, and the smoke test.
+- Tests: server 204 (adds the admin bootstrap and the deployment settings), client 54. Lint: server 0 errors; client 21 errors, all older `any`s (unchanged).
 
 ---
 
