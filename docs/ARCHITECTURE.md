@@ -97,7 +97,7 @@ All models have `timestamps`. `siteId` refs are required where shown; the seed c
 
 **Visitor**: `firstname`, `middlename?`, `lastname`, `fullname` (pre-save), `email?` (indexed, **not unique**), `phone?`, `company?`, `address?`, `siteId → Site`. Text index on fullname, email, company.
 
-**Appointment**: `visitorId → Visitor`, `hostId → User`, `createdBy → User`, `siteId → Site`, `purpose`, `scheduledAt` (Date, UTC), `status` enum `pending|approved|declined|cancelled`, `decidedAt?`, `decidedBy?`.
+**Appointment**: `visitorId → Visitor`, `hostId → User`, `createdBy → User`, `siteId → Site`, `purpose`, `scheduledAt` (Date, UTC), `status` enum `pending|approved|declined|cancelled`, `decidedAt?`, `decidedBy?`, `declineReason?` (max 300).
 
 **Visit**: `visitorId → Visitor`, `hostId → User`, `appointmentId? → Appointment`, `siteId → Site`, `purpose`, `type` enum `pre_registered|walk_in`, `status` enum `expected|checked_in|checked_out|no_show|cancelled`, `expectedAt?`, `checkInAt?`, `checkOutAt?`, `checkedInBy? → User`, `checkedOutBy? → User`, `autoCheckedOut` (bool), `qrToken` (random, unique, indexed). Indexes: `{siteId, status}`, `{siteId, checkInAt}`, `{hostId, expectedAt}`.
 
@@ -111,6 +111,14 @@ Visit: expected → checked_in → checked_out
        walk-in: created directly as checked_in
 ```
 The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `client/src/types/appointment.types.ts`). Services call `assertTransition`, so an invalid change is a `409` with `errors: [{ field: "status" }]`. Updates are conditional on the status that was read, so two people changing the same record at once cannot both succeed. `visit.service.ts` stamps `checkInAt/checkedInBy` and `checkOutAt/checkedOutBy` (`autoCheckedOut` for the nightly job). Approving or declining an appointment sets `decidedAt/decidedBy`; a declined or cancelled appointment can no longer be edited.
+
+**Appointment lifecycle (appointment.service):**
+- **Create.** Booking for yourself (`hostId` = current user) is approved at once. That is the default, and the only option for hosts. A booking for another host starts `pending` and emails that host (`appointmentRequest`, linking to `/appointments?view=requests`).
+- **Approve** creates `Visit(expected, pre_registered)` with `expectedAt = scheduledAt` and the `appointmentId`. It then emails the visitor their QR (`visitInvitation`), unless the visitor has no email.
+- **Decline** stores the optional reason and emails whoever booked it (`appointmentDeclined`), unless they declined it themselves.
+- **Cancel** (approved only) also cancels the expected visit. Once the visit is checked in or later, cancel is refused with `409`.
+- **Edit** (`PUT`) never changes status. An approved appointment cannot change host (`409`: cancel and rebook). Its expected visit follows edits to the visitor, purpose and time, and the invitation is re-sent when the visitor or time changes.
+- **Delete** (admin) also removes an untouched visit. It is refused with `409` when the visit has history.
 
 **Visitor matching:** `findOrCreateVisitor` (visitor.service) matches at the same site by email (case-insensitive), then by phone digits; a match only fills in missing fields. Empty optional fields are omitted on create and cleared on update.
 
@@ -127,8 +135,8 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 | `GET/PATCH /users/me` · `PATCH /users/me/password` | auth | |
 | `GET /users` · `GET /users/stats` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (active hosts, id/name/email only). Users are deactivated, never deleted: there is no `PUT` or `DELETE /users/:id` |
 | `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` · `GET /visitors/stats` | admin, receptionist | `?search=`; only `firstname` and `lastname` are required; stats are `totalVisitors`, `totalCompanies`, `newThisWeek` |
-| `GET/POST /appointments` · `GET/PATCH /appointments/:id` | all (scoped) | hosts see and create their own only. Body uses `scheduledAt` (ISO date-time; sort column `scheduledAt`). Today the update is still `PUT` (status changes follow the transitions above), `GET /appointments/stats` is admin/receptionist and `DELETE` is admin-only; the client hides "Add appointment" from hosts until Phase 4 lets them enter a visitor inline |
-| `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | |
+| `GET/POST /appointments` · `GET/PUT /appointments/:id` | all (scoped) | Hosts see and create their own only. List filters: `?status=`, `?hostId=`. Create takes either `{visitorId}` or `{visitor: {firstname, lastname, email?, phone?, company?, …}}` (find-or-create, see above), plus `hostId?`, `purpose` and `scheduledAt` (ISO date-time, UTC). `PUT` accepts only `visitorId`, `hostId`, `purpose`, `scheduledAt`. `GET /appointments/stats` is admin/receptionist; `DELETE` is admin-only |
+| `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | Receptionists get `403`; another host gets `404`. `/decline` takes an optional `{reason}` (max 300). An invalid transition is a `409` with `errors[0].field = "status"` |
 | `GET /visits` | admin, receptionist; host (own) | filters: `from,to,hostId,status,q` |
 | `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | |
 | `GET /visits/lookup?q=` | admin, receptionist | matches a QR token or a name/email/company |
@@ -141,13 +149,18 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 
 ## 7. Email
 
-`src/services/email/` exposes `EmailProvider { send({to, subject, html, text}) }` with:
-- `ConsoleEmailProvider` (dev and tests: logs the message and links),
-- `ResendEmailProvider` (production).
+`src/services/email/` exposes `EmailProvider { send({to, subject, html, text, attachments?}) }` with:
+- `ConsoleEmailProvider` (dev): prints the message with the recipient masked, lists attachments and draws the QR as text. It is silent in tests.
+- `ResendEmailProvider` (production): plain `fetch` to `POST https://api.resend.com/emails` with a 10 s timeout. A non-2xx response throws; the error is logged and never shown to the user. `EMAIL_PROVIDER=resend` requires `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified in Resend); without them the API refuses to start.
 
-Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. The console provider masks the recipient address. Until Phase 4 adds `ResendEmailProvider`, `EMAIL_PROVIDER=resend` falls back to the console provider with a warning.
+Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. Appointment emails go through `services/appointmentNotifications.ts`, whose `notify(label, task)` runs them in the background and logs only the label and the error. Recipients:
+- `appointmentRequest`: the host;
+- `visitInvitation`: the visitor;
+- `appointmentDeclined`: whoever booked it.
 
-QR images are generated server-side with `qrcode`, encoding only `qrToken`.
+Emails show times in the site's time zone.
+
+QR images are generated server-side with `qrcode` (`utils/qr.ts`), encoding only `qrToken`. In `visitInvitation` the PNG is attached as `check-in-qr.png` with content id `visit-qr` and shown inline with `<img src="cid:visit-qr">`.
 
 ## 8. Deployment
 
@@ -160,4 +173,5 @@ QR images are generated server-side with `qrcode`, encoding only `qrToken`.
   The browser only ever talks to the Vercel origin, so the refresh cookie is first-party.
 - **Server → Render** web service (root `server/`, build `npm ci && npm run build`, start `npm start`, health check `/api/health`). Always on, so `node-cron` runs reliably. Set `trust proxy`.
 - **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
+- **Email → Resend**: verify the sending domain in Resend, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.
 - Env vars are set in the Vercel and Render dashboards, never committed.

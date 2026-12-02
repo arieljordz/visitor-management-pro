@@ -91,15 +91,32 @@ Legend: `[ ]` todo · `[x]` done
 - Tests: server 128, client 26 (adds time-zone conversion tests). Lint: server 0 errors; client 23 errors, all older `any`s (unchanged).
 
 ## Phase 4 — Pre-registration and email
-- [ ] Appointment create: auto-approve when `hostId === currentUser`; otherwise `pending` and an email to the host
-- [ ] Approve / decline / cancel endpoints and UI (a host's "Requests" view); approval creates `Visit(expected)`
-- [ ] Hosts see and create only their own appointments (server-side scoping)
-- [ ] `visitInvitation` email with the QR (`qrcode` package); `appointmentDeclined` email
-- [ ] `ResendEmailProvider` behind `EMAIL_PROVIDER=resend`
-- [ ] Migrate the appointment and visitor forms to react-hook-form + zod
-- [ ] Tests: auto-approve vs. pending, host scoping, Visit creation on approve
+- [x] Appointment create: auto-approve when `hostId === currentUser`; otherwise `pending` and an email to the host
+- [x] Approve / decline / cancel endpoints and UI (a host's "Requests" view); approval creates `Visit(expected)`
+- [x] Hosts see and create only their own appointments (server-side scoping)
+- [x] `visitInvitation` email with the QR (`qrcode` package); `appointmentDeclined` email
+- [x] `ResendEmailProvider` behind `EMAIL_PROVIDER=resend`
+- [x] Migrate the appointment and visitor forms to react-hook-form + zod
+- [x] Tests: auto-approve vs. pending, host scoping, Visit creation on approve
 
 **Acceptance:** a host creates an appointment → the console shows a visitor email with a QR · a receptionist-created appointment needs host approval.
+
+**Notes (Phase 4, 2026-12-03):**
+- Verified against a throwaway in-memory MongoDB seeded with `npm run seed`.
+  - **In the browser:** Hugo (host) booked Maya Lopez for Dec 8, 2:30 PM, entering her as a new visitor. The booking was approved at once, and the API console showed her invitation ("Tue, Dec 8, 2026, 2:30 PM GMT+8") with the QR attachment and a text QR. Hugo also approved Reception's pending request from the Requests tab, and the badge count cleared.
+  - **Through the API:** Reception's booking for Hana stayed pending, and Hana got the request email with the `?view=requests` link. A receptionist got 403 on approve; another host got 404. Hana declined with a reason, which was emailed to Reception.
+- The browser check found that the console QR preview crashed: `qrcode`'s text renderer fails with margin 1. That invitation was logged as failed while the approval still succeeded, as designed. Fixed, with a test.
+- **Before deploying with real email:**
+  - verify the sending domain in Resend;
+  - set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.
+
+  The API now refuses to start with `resend` if either value is missing; it no longer falls back to the console.
+- **Appointment API changes:**
+  - `PUT /appointments/:id` no longer changes status (a `status` field is ignored); use approve, decline or cancel.
+  - An approved appointment cannot change host.
+  - `DELETE` also removes an untouched visit, and is refused once the visitor has checked in.
+- Declining emails whoever booked the appointment. The visitor is not emailed when an appointment is declined or cancelled (there is no template for that yet).
+- Tests: server 150, client 34. Lint: server 0 errors; client 22 errors, all older `any`s (one fewer than before).
 
 ## Phase 5 — Front desk: check-in/out, badges, on-site list
 - [ ] `GET /visits/lookup?q=` (exact `qrToken` match first, then a text search over today's expected visits and visitors)
