@@ -86,10 +86,16 @@ describe("visitors CRUD", () => {
     expect(id.status).toBe(400);
   });
 
-  it("rejects a duplicate email with 409", async () => {
-    await request(app).post("/api/visitors").set(auth).send(visitor(1));
-    const dup = await request(app).post("/api/visitors").set(auth).send(visitor(1));
-    expect(dup.status).toBe(409);
+  it("allows two visitors with the same email, and visitors with only a name", async () => {
+    expect((await request(app).post("/api/visitors").set(auth).send(visitor(1))).status).toBe(201);
+    expect((await request(app).post("/api/visitors").set(auth).send(visitor(1))).status).toBe(201);
+    const nameOnly = await request(app)
+      .post("/api/visitors")
+      .set(auth)
+      .send({ firstname: "Walk", lastname: "In", email: "", phone: "" });
+    expect(nameOnly.status).toBe(201);
+    expect(nameOnly.body.data.email).toBeUndefined();
+    expect(nameOnly.body.data.siteId).toBeTruthy();
   });
 
   it("requires authentication and the admin or receptionist role", async () => {

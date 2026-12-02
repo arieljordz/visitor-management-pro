@@ -3,6 +3,10 @@ import app from "../../src/app";
 import User from "../../src/models/User.model";
 import { setEmailProvider, type EmailMessage, type EmailProvider } from "../../src/services/email";
 import type { UserRole } from "../../src/types/user.types";
+import { ensureDefaultSite } from "../../src/services/site.service";
+
+/** The test site (created on first use; collections are wiped after each test). */
+export const testSite = async () => (await ensureDefaultSite()).site;
 
 export const PASSWORD = "Passw0rd!";
 
@@ -13,6 +17,7 @@ export const createUser = async (overrides: Record<string, unknown> = {}) =>
     password: PASSWORD,
     role: "admin",
     isEmailVerified: true,
+    siteId: (await testSite())._id,
     ...overrides,
   });
 
