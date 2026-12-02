@@ -1,27 +1,25 @@
 // routes/user.routes.ts
 import express from "express";
 import {
-  getAllUsers,
-  getUserById,
-  getProfile,
-  updateProfile,
-  changePassword,
-  updateUser,
-  deleteAccount,
-  deleteUser,
+  changeMyPassword,
+  getMe,
+  getUser,
   getUserStats,
-  toggleUserStatus,
-  createUser,
+  inviteUser,
+  listUsers,
+  resendInvite,
+  setUserStatus,
+  updateMe,
+  updateUser,
 } from "../controllers/user.controller";
 import { protect, restrictTo } from "../middleware/auth.middleware";
 import { validate } from "../middleware/validate.middleware";
 import {
   changePasswordSchema,
-  createUserSchema,
-  deleteAccountSchema,
+  inviteUserSchema,
   listUsersSchema,
-  toggleStatusSchema,
-  updateProfileSchema,
+  setStatusSchema,
+  updateMeSchema,
   updateUserSchema,
   userIdSchema,
 } from "../schemas/user.schemas";
@@ -30,21 +28,25 @@ const router = express.Router();
 
 router.use(protect);
 
-// Current user routes
-router.get("/profile", getProfile);
-router.patch("/profile", validate(updateProfileSchema), updateProfile);
-router.patch("/change-password", validate(changePasswordSchema), changePassword);
-router.delete("/account", validate(deleteAccountSchema), deleteAccount);
+// Current user (all roles)
+router.get("/me", restrictTo("admin", "receptionist", "host"), getMe);
+router.patch("/me", restrictTo("admin", "receptionist", "host"), validate(updateMeSchema), updateMe);
+router.patch(
+  "/me/password",
+  restrictTo("admin", "receptionist", "host"),
+  validate(changePasswordSchema),
+  changeMyPassword,
+);
 
-// Admin only routes
-router.use(restrictTo("admin"));
+// Receptionists may call GET /users?role=host (host picker); the service enforces it.
+router.get("/", restrictTo("admin", "receptionist"), validate(listUsersSchema), listUsers);
 
-router.post("/", validate(createUserSchema), createUser);
-router.get("/", validate(listUsersSchema), getAllUsers);
-router.get("/stats", getUserStats);
-router.get("/:id", validate(userIdSchema), getUserById);
-router.put("/:id", validate(updateUserSchema), updateUser);
-router.delete("/:id", validate(userIdSchema), deleteUser);
-router.patch("/:id/toggle-status", validate(toggleStatusSchema), toggleUserStatus);
+// Admin only
+router.get("/stats", restrictTo("admin"), getUserStats);
+router.post("/invite", restrictTo("admin"), validate(inviteUserSchema), inviteUser);
+router.get("/:id", restrictTo("admin"), validate(userIdSchema), getUser);
+router.patch("/:id", restrictTo("admin"), validate(updateUserSchema), updateUser);
+router.patch("/:id/status", restrictTo("admin"), validate(setStatusSchema), setUserStatus);
+router.post("/:id/resend-invite", restrictTo("admin"), validate(userIdSchema), resendInvite);
 
 export default router;

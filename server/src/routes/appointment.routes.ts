@@ -20,13 +20,15 @@ import {
 const router = express.Router();
 
 router.use(protect);
-router.use(restrictTo("admin")); // host scoping arrives with the Phase 2 roles
+const everyone = restrictTo("admin", "receptionist", "host");
 
-router.post("/", validate(createAppointmentSchema), createAppointment);
-router.get("/", validate(listAppointmentsSchema), getAllAppointments);
-router.get("/stats", getAppointmentStats);
-router.get("/:id", validate(appointmentIdSchema), getAppointmentById);
-router.put("/:id", validate(updateAppointmentSchema), updateAppointment);
-router.delete("/:id", validate(appointmentIdSchema), deleteAppointment);
+// Hosts are scoped to their own appointments in the service layer.
+router.post("/", everyone, validate(createAppointmentSchema), createAppointment);
+router.get("/", everyone, validate(listAppointmentsSchema), getAllAppointments);
+router.get("/stats", restrictTo("admin", "receptionist"), getAppointmentStats);
+router.get("/:id", everyone, validate(appointmentIdSchema), getAppointmentById);
+router.put("/:id", everyone, validate(updateAppointmentSchema), updateAppointment);
+// Replaced by cancel in Phase 4.
+router.delete("/:id", restrictTo("admin"), validate(appointmentIdSchema), deleteAppointment);
 
 export default router;

@@ -9,21 +9,21 @@ import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
 
 export const getAllAppointments = asyncHandler(async (req: AuthRequest, res: Response) => {
   const query = req.query as unknown as ListQuery<AppointmentSortColumn>;
-  const { items, meta } = await appointmentService.listAppointments(query);
+  const { items, meta } = await appointmentService.listAppointments(query, req.user!);
   sendSuccess(res, items, { meta });
 });
 
 export const getAppointmentById = asyncHandler(async (req: AuthRequest, res: Response) => {
-  sendSuccess(res, await appointmentService.getAppointment(req.params.id));
+  sendSuccess(res, await appointmentService.getAppointment(req.params.id, req.user!));
 });
 
 export const createAppointment = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const appointment = await appointmentService.createAppointment(req.body, req.user!.id);
+  const appointment = await appointmentService.createAppointment(req.body, req.user!);
   sendSuccess(res, appointment, { status: 201, message: "Appointment created successfully" });
 });
 
 export const updateAppointment = asyncHandler(async (req: AuthRequest, res: Response) => {
-  const appointment = await appointmentService.updateAppointment(req.params.id, req.body);
+  const appointment = await appointmentService.updateAppointment(req.params.id, req.body, req.user!);
   sendSuccess(res, appointment, { message: "Appointment updated successfully" });
 });
 

@@ -1,5 +1,5 @@
 // services/appointment.service.ts
-import { PipelineStage } from "mongoose";
+import { PipelineStage, Types } from "mongoose";
 import Appointment from "../models/Appointment.model";
 import Visitor from "../models/Visitor.model";
 import User from "../models/User.model";
@@ -7,6 +7,13 @@ import { AppError } from "../middleware/error.middleware";
 import { buildPageMeta, escapeRegex } from "../utils/helpers";
 import type { ListQuery } from "../utils/validators";
 import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
+import type { AuthUser } from "../types/auth.types";
+
+const notFound = () => new AppError("Appointment not found", 404);
+
+/** Hosts only ever see and change their own appointments. */
+const scopeFilter = (viewer: AuthUser) =>
+  viewer.role === "host" ? { hostId: new Types.ObjectId(viewer.id) } : {};
 
 const VISITOR_FIELDS = "firstname lastname fullname email phone company address";
 
@@ -42,9 +49,10 @@ const toAppointmentDto = (row: any) => {
  * A plain find() cannot filter on "visitorId.fullname" because the refs are not
  * populated at query time, so this joins with $lookup first and then matches.
  */
-export const listAppointments = async (q: ListQuery<AppointmentSortColumn>) => {
+export const listAppointments = async (q: ListQuery<AppointmentSortColumn>, viewer: AuthUser) => {
   const term = q.search ?? q.q;
   const pipeline: PipelineStage[] = [
+    { $match: scopeFilter(viewer) },
     { $lookup: { from: Visitor.collection.name, localField: "visitorId", foreignField: "_id", as: "visitor" } },
     { $unwind: { path: "$visitor", preserveNullAndEmptyArrays: true } },
     {
@@ -94,11 +102,11 @@ export const listAppointments = async (q: ListQuery<AppointmentSortColumn>) => {
   return { items, meta: buildPageMeta(q.page, q.limit, total) };
 };
 
-export const getAppointment = async (id: string) => {
-  const appointment = await Appointment.findById(id)
+export const getAppointment = async (id: string, viewer: AuthUser) => {
+  const appointment = await Appointment.findOne({ _id: id, ...scopeFilter(viewer) })
     .populate("visitorId", VISITOR_FIELDS)
     .populate("hostId", "name email");
-  if (!appointment) throw new AppError("Appointment not found", 404);
+  if (!appointment) throw notFound();
   return appointment;
 };
 
@@ -118,11 +126,12 @@ export interface CreateAppointmentInput {
   visitDate: Date;
 }
 
-export const createAppointment = async (input: CreateAppointmentInput, currentUserId: string) => {
-  const hostId = input.hostId ?? currentUserId;
+export const createAppointment = async (input: CreateAppointmentInput, viewer: AuthUser) => {
+  // Hosts can only book for themselves; others pick a host (default: themselves).
+  const hostId = viewer.role === "host" ? viewer.id : (input.hostId ?? viewer.id);
   await assertRefsExist(input.visitorId, hostId);
   const created = await Appointment.create({ ...input, hostId, status: "pending" });
-  return getAppointment(created.id);
+  return getAppointment(created.id, viewer);
 };
 
 export type UpdateAppointmentInput = Partial<
@@ -130,16 +139,23 @@ export type UpdateAppointmentInput = Partial<
 >;
 
 /** Only the whitelisted fields from updateAppointmentSchema reach this function. */
-export const updateAppointment = async (id: string, input: UpdateAppointmentInput) => {
+export const updateAppointment = async (id: string, input: UpdateAppointmentInput, viewer: AuthUser) => {
+  if (viewer.role === "host" && input.hostId && input.hostId !== viewer.id) {
+    throw new AppError("Hosts cannot reassign an appointment to another host", 403);
+  }
   await assertRefsExist(input.visitorId, input.hostId);
-  const appointment = await Appointment.findByIdAndUpdate(id, { $set: input }, { new: true, runValidators: true });
-  if (!appointment) throw new AppError("Appointment not found", 404);
-  return getAppointment(id);
+  const appointment = await Appointment.findOneAndUpdate(
+    { _id: id, ...scopeFilter(viewer) },
+    { $set: input },
+    { new: true, runValidators: true },
+  );
+  if (!appointment) throw notFound();
+  return getAppointment(id, viewer);
 };
 
 export const deleteAppointment = async (id: string) => {
   const appointment = await Appointment.findByIdAndDelete(id);
-  if (!appointment) throw new AppError("Appointment not found", 404);
+  if (!appointment) throw notFound();
 };
 
 export const appointmentStats = async () => {
