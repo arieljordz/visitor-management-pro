@@ -2,7 +2,11 @@
 // The only HTTP client in the app. Adds the base URL and Bearer token, unwraps
 // { success, data, meta }, retries once after refreshing on 401, and throws ApiError.
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000";
+// Production builds default to the same origin (the Vercel /api rewrite), so a missing
+// variable can never point a deployed app at localhost.
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.PROD ? "" : "http://localhost:5000")
+).replace(/\/$/, "");
 
 export interface FieldError {
   field: string;
