@@ -12,6 +12,7 @@ import Appointment from "../models/Appointment.model";
 import Site from "../models/Site.model";
 import Visit from "../models/Visit.model";
 import { createVisit } from "../services/visit.service";
+import { dayRangeInZone } from "../utils/timezone";
 
 export const DEMO_PASSWORD = "Demo12345";
 
@@ -86,12 +87,9 @@ async function seed() {
     );
   }
 
-  const day = (offset: number) => {
-    const d = new Date();
-    d.setUTCHours(1, 0, 0, 0); // 09:00 in Asia/Manila
-    d.setUTCDate(d.getUTCDate() + offset);
-    return d;
-  };
+  // 09:00 site time, `offset` days from today in the site's zone (not the server's).
+  const today = dayRangeInZone(new Date(), site.timezone).start;
+  const day = (offset: number) => new Date(today.getTime() + (offset * 24 + 9) * 3600 * 1000);
   const decided = (by: typeof admin) => ({ decidedAt: new Date(), decidedBy: by._id });
   const appointments = await Appointment.create([
     { visitorId: visitors[0]._id, hostId: host1._id, createdBy: host1._id, purpose: "Quarterly review", scheduledAt: day(0), status: "approved", ...decided(host1) },
