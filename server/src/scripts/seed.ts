@@ -2,7 +2,7 @@
 // Resets the database and loads a demo site, users, visitors, appointments and visits for local development.
 //   npm run seed            # local MongoDB only (localhost / 127.0.0.1)
 //   npm run seed -- --yes   # required for any other host, e.g. a dev Atlas cluster
-// Never runs with NODE_ENV=production. Demo credentials are listed in server/.env.example.
+// Never runs with NODE_ENV=production. Demo credentials are listed in README.md (Local setup).
 import mongoose from "mongoose";
 import { env } from "../config/env";
 import User from "../models/User.model";
@@ -123,7 +123,7 @@ async function seed() {
   console.log(
     `Created site "${site.name}", ${users.length} users, ${visitors.length} visitors, ${appointments.length} appointments and 3 visits.`,
   );
-  console.log("Demo sign-ins (local only): see the comments in server/.env.example.");
+  console.log("Demo sign-ins (local only): see Local setup in README.md.");
   await mongoose.disconnect();
 }
 

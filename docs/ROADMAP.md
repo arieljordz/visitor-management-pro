@@ -58,7 +58,7 @@ Legend: `[ ]` todo · `[x]` done
 - [x] Forgot/reset password endpoints and pages; a password change bumps `tokenVersion`
 - [x] Rate-limit `/api/auth/*`
 - [x] Role-aware routing and sidebar on the client (ARCHITECTURE §2 table); wire up the Settings → Profile and Security cards
-- [x] `npm run seed`: 1 admin, 1 receptionist, 2 hosts (credentials in `server/.env.example` comments for local use only)
+- [x] `npm run seed`: 1 admin, 1 receptionist, 2 hosts (credentials in README.md Local setup, for local use only)
 - [x] Tests: invite accept, reset, an inactive user is blocked, role restrictions
 
 **Acceptance:** an admin can invite a host, who sets a password from the console-logged link and logs in · forgot-password works end to end · a receptionist cannot reach `/users`.

@@ -32,7 +32,7 @@ Two independent apps, no workspaces:
 | QR scan (webcam) | `html5-qrcode` 2.3.8, loaded on demand when the camera dialog opens (its own chunk). A USB/Bluetooth scanner needs nothing: it types into the front-desk box and presses Enter |
 | Tests | Vitest + Testing Library |
 
-**Env** (in `client/.env`, never `client/src/.env`):
+**Env** (local `client/.env`, production `client/.env.production`; both gitignored, never `client/src/.env`):
 - `VITE_API_BASE_URL`: empty in production (same origin via the Vercel rewrite); `http://localhost:5000` in dev.
 
 ### Routes
@@ -66,8 +66,8 @@ The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRou
 - Health: `GET /api/health` → `{ ok: true }`.
 - Tests: Vitest + Supertest + `mongodb-memory-server`.
 
-**Env** (in `server/.env`, gitignored; documented in `server/.env.example`):
-`NODE_ENV, PORT, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
+**Env** (local `server/.env`, production `server/.env.production` imported into Render; both gitignored):
+`NODE_ENV, PORT, TRUST_PROXY, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
 
 `JWT_SECRET` and `JWT_REFRESH_SECRET` must be at least 32 characters. The legacy `CLIENT_URL` is read only when `CLIENT_URLS` is empty (kept so existing deployments keep working until their dashboards are updated); outside production, `http://localhost:8080` is always allowed.
 

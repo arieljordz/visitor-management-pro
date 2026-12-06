@@ -24,7 +24,7 @@ YOUR TASK THIS SESSION
 
 RULES
 - Never commit secrets. Env values live only in local .env files and the hosting dashboards;
-  keep .env.example files up to date with variable NAMES only.
+  document new variable NAMES in docs/ARCHITECTURE.md (there are no .env.example files).
 - Server: routes → validate(zod) → controller (thin) → service → model. Responses use
   { success, data, meta? }; errors use { success:false, message, errors? }. Role checks on every route.
 - Client: use src/lib/api.ts for all HTTP, React Query for server state, react-hook-form + zod

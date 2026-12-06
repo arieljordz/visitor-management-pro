@@ -11,7 +11,6 @@ coverage/
 # Env files: never commit real values
 .env
 .env.*
-!.env.example
 
 # Logs
 logs/
