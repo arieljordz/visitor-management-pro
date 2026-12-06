@@ -10,8 +10,8 @@ import { errorHandler, notFound } from "./middleware/error.middleware";
 const app = express();
 
 // Proxies in front of the app, so req.ip (the auth rate limit's key) is the visitor's
-// address: 1 for Render alone, 2 when the browser comes through the Vercel /api rewrite
-// (Vercel → Render → app). See docs/ARCHITECTURE.md §8.
+// address: 1 for the API alone, 2 when the browser comes through the web app's /api rewrite
+// (static site → API service → app). See docs/ARCHITECTURE.md §8.
 app.set("trust proxy", env.TRUST_PROXY);
 
 app.use(helmet());

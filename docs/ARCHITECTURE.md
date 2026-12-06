@@ -33,7 +33,7 @@ Two independent apps, no workspaces:
 | Tests | Vitest + Testing Library |
 
 **Env** (local `client/.env`, production `client/.env.production`; both gitignored, never `client/src/.env`):
-- `VITE_API_BASE_URL`: empty in production (same origin via the Vercel rewrite); `http://localhost:5000` in dev.
+- `VITE_API_BASE_URL`: empty in production (same origin via the Render static site rewrite); `http://localhost:5000` in dev.
 
 ### Routes
 | Path | Roles |
@@ -74,7 +74,7 @@ The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRou
 ## 4. Auth
 
 - **Access token:** JWT (15 min), returned in the JSON body, kept **in memory** on the client (not localStorage), sent as `Authorization: Bearer`.
-- **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the browser sees a single origin (the Vercel rewrite, see §7). On app load the client calls `/api/auth/refresh` to restore the session.
+- **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the browser sees a single origin (the static site's /api rewrite, see §8). On app load the client calls `/api/auth/refresh` to restore the session.
 - Revocation: access and refresh JWTs carry `tv` (the user's `tokenVersion`). It is bumped on password change, password reset and invite acceptance, which signs out every other session; `PATCH /users/me/password` returns a fresh access token and cookie for the current one.
 - **Invite / reset tokens:** random 32 bytes, stored **hashed** (sha256) with an expiry and `usedAt`, in a `UserToken` collection.
 - Middleware: `protect` (valid JWT, matching `tv`, `isActive`), `restrictTo(...roles)`. Deactivating a user blocks them on their next request.
@@ -170,16 +170,16 @@ QR images are generated server-side with `qrcode` (`utils/qr.ts`), encoding only
 
 ## 8. Deployment
 
-- **Client → Vercel** (project root `client/`). `vercel.json`:
-  ```json
-  { "rewrites": [
-      { "source": "/api/:path*", "destination": "https://visitor-management-pro.onrender.com/api/:path*" },
-      { "source": "/(.*)", "destination": "/index.html" } ] }
-  ```
-  The browser only ever talks to the Vercel origin, so the refresh cookie is first-party. `VITE_API_BASE_URL` stays unset on Vercel; production builds then call the same origin (`lib/api.ts` never falls back to localhost in a production build). Hashed files under `/assets` are cached for a year.
-- **Server → Render** web service https://visitor-management-pro.onrender.com (root `server/`, build `npm ci --include=dev && npm run build` because TypeScript is a dev dependency and `NODE_ENV=production` would skip it, start `npm start`, health check `/api/health`). An always-on instance, so the hourly job runs. `TRUST_PROXY` (default 1) is the number of proxies in front of the app; requests come browser → Vercel → Render → app, so production uses `2` and `req.ip` (the auth rate limit's key) is the visitor's address rather than Vercel's. Callers who skip Vercel and hit the onrender.com address directly can forge that header to get a fresh rate-limit bucket; passwords and tokens are still checked as usual. The API refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
+- **Client → Render static site** https://visitor-management-pro-app.onrender.com (root `client/`, build `npm ci && npm run build`, publish `dist`). Redirects/Rewrites, in this order:
+  | Source | Destination | Action |
+  |---|---|---|
+  | `/api/*` | `https://visitor-management-pro.onrender.com/api/*` | Rewrite |
+  | `/*` | `/index.html` | Rewrite |
+
+  The browser only ever talks to the static site's origin, so the refresh cookie is first-party (`onrender.com` is a public suffix, so the two services are different sites and a direct cross-site call would not carry the `sameSite: "lax"` cookie). `VITE_API_BASE_URL` stays unset on Render; production builds then call the same origin (`lib/api.ts` never falls back to localhost in a production build).
+- **Server → Render** web service https://visitor-management-pro.onrender.com (root `server/`, build `npm ci --include=dev && npm run build` because TypeScript is a dev dependency and `NODE_ENV=production` would skip it, start `npm start`, health check `/api/health`). An always-on instance, so the hourly job runs. `TRUST_PROXY` (default 1) is the number of proxies in front of the app; requests come browser → static site rewrite → API service → app, so production uses `2` and `req.ip` (the auth rate limit's key) is the visitor's address rather than the rewrite proxy's. Callers who skip the static site and hit the onrender.com address directly can forge that header to get a fresh rate-limit bucket; passwords and tokens are still checked as usual. The API refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
 - **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
 - **Email → Resend**: verify the sending domain in Resend, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.
 - **First admin:** `npm run create-admin` (in `server/`, run from a workstation against the production database). Prompts for email and name, plus the site's name and time zone if no site exists; creates the admin without a password and emails an invite (72 h). It refuses when an active admin already exists. If the email cannot be sent, it prints the one-time link on that terminal instead (never to the app's logs).
 - **Sample data:** `npm run sample-data` (in `server/`) adds 2 invite-pending sample hosts, 10 visitors, and appointments and visits across the past week, today and the next days to the site, with no email and no deletes. Every sample person uses an `@sample.invalid` address, which is how `npm run sample-data -- --remove` finds and deletes exactly that data.
-- Env vars are set in the Vercel and Render dashboards, never committed. The full checklist is in the README's Deploy section.
+- Env vars are set in the Render dashboard, never committed. The full checklist is in the README's Deploy section.
