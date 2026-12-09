@@ -38,19 +38,32 @@ const UserTable: React.FC<UserTableProps> = ({
 }) => {
   const { timezone } = useSite();
   const columns: Column[] = [
-    { key: "name", header: "Name", sortable: true },
-    { key: "email", header: "Email", sortable: true },
+    {
+      key: "name",
+      header: "Name",
+      sortable: true,
+      // Email has its own column from md up; below that it sits under the name.
+      render: (_: unknown, row: User) => (
+        <div className="min-w-0">
+          <div className="font-medium">{row.name}</div>
+          <div className="max-w-[12rem] truncate text-xs text-muted-foreground md:hidden">{row.email}</div>
+        </div>
+      ),
+    },
+    { key: "email", header: "Email", sortable: true, hideBelow: "md" },
     { key: "role", header: "Role", sortable: true, render: (_: unknown, row: User) => ROLE_LABELS[row.role] },
     { key: "status", header: "Status", render: (_: unknown, row: User) => <StatusBadge user={row} /> },
     {
       key: "lastLoginAt",
       header: "Last sign-in",
+      hideBelow: "lg",
       sortable: true,
       render: (_: unknown, row: User) => (row.lastLoginAt ? formatDateInZone(row.lastLoginAt, timezone) : "Never"),
     },
     {
       key: "createdAt",
       header: "Added",
+      hideBelow: "xl",
       sortable: true,
       render: (_: unknown, row: User) => formatDateInZone(row.createdAt, timezone),
     },

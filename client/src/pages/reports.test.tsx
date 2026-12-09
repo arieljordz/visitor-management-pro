@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Dashboard from "./Dashboard";
 import Reports from "./Reports";
 import { addDays, localDateKey } from "@/lib/datetime";
+import { resetViewport, setViewportWidth } from "@/test/viewport";
 import type { DashboardSummary } from "@/types/dashboard.types";
 import type { Visit, VisitStatus } from "@/types/visit.types";
 import type { UserRole } from "@/types/user.types";
@@ -164,5 +165,32 @@ describe("Dashboard", () => {
     renderPage(<Dashboard />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("stat-onSiteNow")).toHaveTextContent("3");
+  });
+});
+
+describe("Reports on a phone", () => {
+  beforeEach(() => {
+    setViewportWidth(390);
+    visits.list.mockResolvedValue({
+      items: [visit("a", "Ann", "checked_out")],
+      meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+  });
+  afterEach(resetViewport);
+
+  it("keeps search inline and moves the other filters into a sheet", async () => {
+    renderPage(<Reports />);
+    await screen.findByText("Ann Doe");
+    expect(screen.getByLabelText("Search")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Status")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const sheet = await screen.findByRole("dialog", { name: "Filters" });
+    fireEvent.change(within(sheet).getByLabelText("From"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(lastListCall()).toMatchObject({ from: "2026-12-01" }));
+
+    fireEvent.click(within(sheet).getByRole("button", { name: /show 1 visit/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Filters (1 active)" })).toBeInTheDocument();
   });
 });
