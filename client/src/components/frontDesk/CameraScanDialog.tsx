@@ -3,7 +3,8 @@
 // dialog opens, so it stays out of the main bundle. A USB/Bluetooth scanner needs
 // none of this: it types into the front-desk search box.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 
 interface CameraScanDialogProps {
   isOpen: boolean;
@@ -77,19 +78,19 @@ const CameraScanDialog: React.FC<CameraScanDialogProps> = ({ isOpen, onClose, on
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <ResponsiveDialogContent fullScreen className="sm:max-w-md max-md:content-start">
         <DialogHeader>
           <DialogTitle>Scan QR code</DialogTitle>
           <DialogDescription>Hold the visitor's QR code up to the camera.</DialogDescription>
         </DialogHeader>
-        <div id={regionId} className="min-h-[240px] w-full overflow-hidden rounded-md bg-muted" />
+        <div id={regionId} className="min-h-[240px] w-full overflow-hidden rounded-md bg-muted max-md:min-h-[60dvh]" />
         {starting && !error && <p className="text-sm text-muted-foreground">Starting the camera…</p>}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 };

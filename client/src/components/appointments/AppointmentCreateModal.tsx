@@ -9,7 +9,8 @@ import { z } from "zod";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import AsyncCombobox, { type ComboOption } from "@/components/common/AsyncCombobox";
@@ -163,7 +164,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onCancel}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
+      <ResponsiveDialogContent className="sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit Appointment" : "Book an Appointment"}</DialogTitle>
           {isClosed && (
@@ -293,12 +294,12 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
               />
             </fieldset>
 
-            <DialogFooter className="mt-6 flex justify-end space-x-3">
+            <DialogFooter className="mt-6">
               <Button variant="outline" type="button" onClick={onCancel}>
                 {isClosed ? "Close" : "Cancel"}
               </Button>
               {!isClosed && (
-                <Button type="submit" className="flex items-center space-x-2" disabled={submitting}>
+                <Button type="submit" className="gap-2" disabled={submitting}>
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   <span>{isEdit ? "Update" : "Book"}</span>
                 </Button>
@@ -306,7 +307,7 @@ const AppointmentCreateModal: React.FC<AppointmentCreateModalProps> = ({
             </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 };

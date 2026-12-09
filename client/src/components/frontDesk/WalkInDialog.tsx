@@ -8,7 +8,8 @@ import { z } from "zod";
 import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import AsyncCombobox, { type ComboOption } from "@/components/common/AsyncCombobox";
 import VisitorFields from "@/components/visitors/VisitorFields";
@@ -96,7 +97,7 @@ const WalkInDialog: React.FC<WalkInDialogProps> = ({ isOpen, visitor, searchText
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
+      <ResponsiveDialogContent className="sm:max-w-lg" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Walk-in</DialogTitle>
           <DialogDescription>Checks the visitor in now and emails their host.</DialogDescription>
@@ -176,7 +177,7 @@ const WalkInDialog: React.FC<WalkInDialogProps> = ({ isOpen, visitor, searchText
             </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 };

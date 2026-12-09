@@ -1,5 +1,6 @@
 // App.tsx
 import { Toaster } from "@/components/ui/sonner";
+import { useIsMobile } from "@/hooks/useMobile";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
@@ -22,12 +23,13 @@ const queryClient = new QueryClient({
 
 // ---------------- App ----------------
 const App: React.FC = () => {
+  const isMobile = useIsMobile();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ThemeProvider>
           <TooltipProvider>
-            <Toaster position="bottom-right" richColors closeButton />
+            <Toaster position={isMobile ? "top-center" : "bottom-right"} richColors closeButton />
             <BrowserRouter>
               <AppLayout>
                 <AppRoutes />

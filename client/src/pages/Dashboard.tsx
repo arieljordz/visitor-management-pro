@@ -112,7 +112,7 @@ const Dashboard: React.FC = () => {
   const stats = STATS.filter((s) => s.key !== "pendingApprovals" || role !== "receptionist");
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
         title="Dashboard"
         description={

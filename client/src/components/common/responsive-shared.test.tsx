@@ -1,0 +1,78 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
+import PaginationControls from "./PaginationControls";
+import AdminCard from "@/components/ui/AdminCard";
+
+describe("ResponsiveDialogContent", () => {
+  it("is a bottom sheet below md and a centred modal from md up", () => {
+    render(
+      <Dialog open>
+        <ResponsiveDialogContent aria-describedby={undefined}>
+          <DialogTitle>Sheet</DialogTitle>
+        </ResponsiveDialogContent>
+      </Dialog>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("max-md:bottom-0", "max-md:top-auto", "max-md:rounded-t-xl", "overflow-y-auto");
+    expect(dialog).toHaveClass("top-[50%]"); // desktop centring is kept
+    expect(dialog).not.toHaveClass("max-md:h-dvh");
+  });
+
+  it("fills the phone screen when fullScreen", () => {
+    render(
+      <Dialog open>
+        <ResponsiveDialogContent fullScreen aria-describedby={undefined}>
+          <DialogTitle>Camera</DialogTitle>
+        </ResponsiveDialogContent>
+      </Dialog>,
+    );
+    expect(screen.getByRole("dialog")).toHaveClass("max-md:h-dvh", "max-md:rounded-none");
+  });
+});
+
+describe("PaginationControls on phones", () => {
+  const setup = (currentPage: number, totalPages: number) => {
+    const onPageChange = vi.fn();
+    render(
+      <PaginationControls
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalRecords={42}
+        itemsPerPage={10}
+        onPageChange={onPageChange}
+        onItemsPerPageChange={vi.fn()}
+      />,
+    );
+    return onPageChange;
+  };
+
+  it("shows Page X of Y with prev/next buttons", () => {
+    const onPageChange = setup(2, 5);
+    expect(screen.getByText("42 total")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+  });
+
+  it("disables prev on the first page and next on the last", () => {
+    setup(1, 1);
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  });
+});
+
+describe("AdminCard", () => {
+  it("wraps its header so actions drop below the title on phones", () => {
+    render(
+      <AdminCard title="List" headerActions={<button>Add</button>}>
+        body
+      </AdminCard>,
+    );
+    const actions = screen.getByRole("button", { name: "Add" }).parentElement!;
+    expect(actions).toHaveClass("w-full", "sm:w-auto");
+    expect(actions.parentElement).toHaveClass("flex-wrap");
+  });
+});

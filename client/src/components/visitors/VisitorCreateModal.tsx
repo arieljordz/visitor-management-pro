@@ -4,7 +4,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { Form } from "@/components/ui/form";
 import VisitorFields from "@/components/visitors/VisitorFields";
 import { emptyVisitor, visitorSchema, type VisitorFormValues } from "@/lib/validation";
@@ -39,7 +40,7 @@ const VisitorCreateModal: React.FC<VisitorCreateModalProps> = ({ isOpen, editing
 
   return (
     <Dialog open={isOpen} onOpenChange={onCancel}>
-      <DialogContent
+      <ResponsiveDialogContent
         className="sm:max-w-lg"
         onInteractOutside={(e) => e.preventDefault()} // prevent accidental close
       >
@@ -51,18 +52,18 @@ const VisitorCreateModal: React.FC<VisitorCreateModalProps> = ({ isOpen, editing
           <form onSubmit={form.handleSubmit((values) => onSave(values as Partial<Visitor>))} className="space-y-4" noValidate>
             <VisitorFields autoFocus />
 
-            <DialogFooter className="mt-6 flex justify-end space-x-3">
+            <DialogFooter className="mt-6">
               <Button variant="outline" type="button" onClick={onCancel}>
                 Cancel
               </Button>
-              <Button type="submit" className="flex items-center space-x-2" disabled={submitting}>
+              <Button type="submit" className="gap-2" disabled={submitting}>
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 <span>{editingVisitor ? "Update" : "Save"}</span>
               </Button>
             </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 };

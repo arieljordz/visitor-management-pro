@@ -45,12 +45,12 @@ const Users: React.FC = () => {
   } = useUsersData();
 
   if (isLoading) return <Spinner fullscreen message="Loading..." />;
-  if (isError) return <p className="p-6">Failed to load users.</p>;
+  if (isError) return <p className="p-4 md:p-6">Failed to load users.</p>;
 
   const deactivating = statusTarget?.isActive ?? false;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader title="Users" description="Invite staff, set their roles and control who can sign in." />
 
       <UserStats stats={stats} />

@@ -55,7 +55,7 @@ const Visitors: React.FC = () => {
   if (isError) return <p>Failed to load visitors.</p>;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
         title="Visitors Management"
         description="Manage and monitor detailed visitor information."

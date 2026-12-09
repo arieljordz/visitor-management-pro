@@ -154,7 +154,7 @@ const Reports: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
         title="Reports"
         description={`Visit history. Dates and times are in the site's time zone (${zoneLabel(timezone)}).`}

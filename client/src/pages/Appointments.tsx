@@ -110,7 +110,7 @@ const Appointments: React.FC = () => {
   if (isError) return <p>Failed to load appointments.</p>;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
         title="Appointments Management"
         description="Manage and monitor detailed appointment information."

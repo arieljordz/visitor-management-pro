@@ -185,7 +185,7 @@ const FrontDesk: React.FC = () => {
   const nothingFound = result && result.visits.length === 0 && result.visitors.length === 0;
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader title="Front Desk" description="Scan a visitor's QR code, or search by name, email or company." />
 
       <Card>

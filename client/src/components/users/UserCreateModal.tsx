@@ -8,7 +8,8 @@ import { Loader2, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { emailField, nameField } from "@/lib/validation";
 import { ROLE_LABELS, USER_ROLES, type User } from "@/types/user.types";
@@ -58,7 +59,7 @@ const UserCreateModal: React.FC<UserCreateModalProps> = ({ isOpen, editingUser, 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+      <ResponsiveDialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{editingUser ? "Edit user" : "Invite user"}</DialogTitle>
           {!editingUser && (
@@ -139,7 +140,7 @@ const UserCreateModal: React.FC<UserCreateModalProps> = ({ isOpen, editingUser, 
             </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
+      </ResponsiveDialogContent>
     </Dialog>
   );
 };

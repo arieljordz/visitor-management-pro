@@ -63,7 +63,7 @@ const OnSite: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader title="On Site" description="Everyone checked in right now. The list refreshes every 15 seconds." />
 
       <Card>
