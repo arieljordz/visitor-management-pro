@@ -55,6 +55,14 @@ describe("AppLayout responsive shell", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  it("closes the phone drawer when tapping the page you are already on", () => {
+    setViewportWidth(390);
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(screen.getByRole("link", { name: "Dashboard", hidden: true }));
+    expect(sidebar()).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("closes the phone drawer on Escape", () => {
     setViewportWidth(390);
     renderApp();

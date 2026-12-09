@@ -5,6 +5,7 @@ import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import PaginationControls from "./PaginationControls";
 import AdminCard from "@/components/ui/AdminCard";
 import AdminTable from "@/components/ui/AdminTable";
+import FitToWidth from "./FitToWidth";
 import { resetViewport, setViewportWidth } from "@/test/viewport";
 
 describe("ResponsiveDialogContent", () => {
@@ -106,5 +107,42 @@ describe("AdminTable", () => {
 
     render(<AdminTable columns={columns} data={data} />);
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("FitToWidth", () => {
+  const box = (prop: "offsetWidth" | "offsetHeight" | "clientWidth", value: (el: HTMLElement) => number) =>
+    vi.spyOn(HTMLElement.prototype, prop, "get").mockImplementation(function (this: HTMLElement) {
+      return value(this);
+    });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("scales the preview down on a narrow screen, with print overrides", () => {
+    box("offsetWidth", () => 384); // a 4in badge
+    box("offsetHeight", () => 288);
+    box("clientWidth", () => 328); // a 360px phone minus padding
+    render(
+      <FitToWidth>
+        <div>badge</div>
+      </FitToWidth>,
+    );
+    const preview = screen.getByTestId("badge-preview");
+    expect(preview).toHaveClass("print:h-auto", "print:w-auto");
+    expect(preview.style.getPropertyValue("--fit-w")).toBe("328px");
+    expect(Number(preview.style.getPropertyValue("--fit-scale"))).toBeCloseTo(328 / 384);
+    expect(screen.getByText("badge").parentElement).toHaveClass("print:[transform:none]");
+  });
+
+  it("leaves the preview alone when it fits", () => {
+    box("offsetWidth", () => 384);
+    box("offsetHeight", () => 288);
+    box("clientWidth", () => 900);
+    render(
+      <FitToWidth>
+        <div>badge</div>
+      </FitToWidth>,
+    );
+    expect(screen.getByTestId("badge-preview").style.getPropertyValue("--fit-scale")).toBe("");
   });
 });

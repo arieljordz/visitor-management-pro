@@ -56,16 +56,21 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
       key: "fullname",
       header: "Name",
       sortable: true,
-      render: (_: any, row: Visitor) =>
-        row.fullname || `${row.firstname} ${row.lastname}`,
+      render: (_: any, row: Visitor) => (
+        <div className="min-w-0">
+          <div className="font-medium">{nameOf(row)}</div>
+          {row.phone && <div className="text-xs text-muted-foreground xl:hidden">{row.phone}</div>}
+        </div>
+      ),
     },
     { key: "email", header: "Email", sortable: true, render: (_: unknown, row: Visitor) => row.email || "-" },
-    { key: "phone", header: "Phone", sortable: true },
+    { key: "phone", header: "Phone", sortable: true, hideBelow: "xl" },
     { key: "company", header: "Company", sortable: true },
     {
       key: "createdAt",
       header: "Created",
       sortable: true,
+      hideBelow: "xl",
       render: (_: any, row: Visitor) => formatDateInZone(row.createdAt, timezone),
     },
     {

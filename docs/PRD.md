@@ -81,5 +81,5 @@ Self-service kiosk mode · photo and ID capture · watchlist / blocklist · walk
 - **Security:** no secrets in git; bcrypt passwords; short-lived access token plus refresh cookie; rate-limited auth endpoints; role checks on every endpoint; request validation on every write.
 - **Privacy:** QR tokens are opaque; personal data never goes in URLs or logs.
 - **Reliability:** an email failure must never block check-in (log it and continue).
-- **Usability:** check-in of an expected visitor takes 3 actions or fewer (scan, confirm, print). Works on a desktop or tablet at the front desk.
+- **Usability:** check-in of an expected visitor takes 3 actions or fewer (scan, confirm, print). Works on desktops, tablets and phones (360 px and up). Front-desk flows are designed for desktop and tablet, host flows (approvals, booking, today's visitors) for phones, and admin screens stay usable on a phone.
 - **Quality:** every phase ships with tests for its API endpoints and key UI flows.

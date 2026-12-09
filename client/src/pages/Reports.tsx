@@ -271,7 +271,7 @@ const Reports: React.FC = () => {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 p-4 md:p-6">
           <CardTitle className="text-lg">
             Visits {data && !rangeError && <span className="text-muted-foreground">({total})</span>}
             {isFetching && !isLoading && (
@@ -288,7 +288,7 @@ const Reports: React.FC = () => {
             </Button>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
           {rangeError ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Fix the dates to see visits.</p>
           ) : isLoading ? (
@@ -299,7 +299,7 @@ const Reports: React.FC = () => {
             <p className="py-6 text-center text-sm text-muted-foreground">No visits match these filters.</p>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -308,9 +308,9 @@ const Reports: React.FC = () => {
                       <SortHeader column="host" label="Host" sort={sort} onSort={onSort} className="hidden md:table-cell" />
                       <TableHead className="hidden xl:table-cell">Purpose</TableHead>
                       <SortHeader column="status" label="Status" sort={sort} onSort={onSort} />
-                      <SortHeader column="checkInAt" label="In" sort={sort} onSort={onSort} className="hidden lg:table-cell" />
-                      <SortHeader column="checkOutAt" label="Out" sort={sort} onSort={onSort} className="hidden lg:table-cell" />
-                      <TableHead className="text-right">Duration</TableHead>
+                      <SortHeader column="checkInAt" label="In" sort={sort} onSort={onSort} className="hidden xl:table-cell" />
+                      <SortHeader column="checkOutAt" label="Out" sort={sort} onSort={onSort} className="hidden xl:table-cell" />
+                      <TableHead className="hidden text-right sm:table-cell">Duration</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -318,10 +318,13 @@ const Reports: React.FC = () => {
                       <TableRow key={v.id}>
                         <TableCell className="whitespace-nowrap">
                           {formatDateInZone(v.checkInAt ?? v.expectedAt ?? v.createdAt, timezone)}
-                          {/* In/Out columns are hidden below lg: show the times here instead. */}
-                          <div className="text-xs tabular-nums text-muted-foreground lg:hidden">
-                            {timeOnly(v.checkInAt, timezone)}–{timeOnly(v.checkOutAt, timezone)}
-                          </div>
+                          {/* In/Out columns are hidden below xl: show the times here instead. */}
+                          {v.checkInAt && (
+                            <div className="whitespace-normal text-xs tabular-nums text-muted-foreground xl:hidden">
+                              {timeOnly(v.checkInAt, timezone)}–{timeOnly(v.checkOutAt, timezone)}
+                              {v.checkOutAt && <span className="sm:hidden"> · {duration(v)}</span>}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="font-medium">{nameOf(v)}</div>
@@ -334,10 +337,10 @@ const Reports: React.FC = () => {
                         <TableCell className="hidden md:table-cell">{v.hostId?.name ?? "—"}</TableCell>
                         <TableCell className="hidden max-w-[14rem] truncate xl:table-cell">{v.purpose}</TableCell>
                         <TableCell>
-                          <Badge variant={STATUS_VARIANT[v.status]}>{VISIT_STATUS_LABELS[v.status]}</Badge>
+                          <Badge variant={STATUS_VARIANT[v.status]} className="whitespace-nowrap">{VISIT_STATUS_LABELS[v.status]}</Badge>
                         </TableCell>
-                        <TableCell className="hidden whitespace-nowrap tabular-nums lg:table-cell">{timeOnly(v.checkInAt, timezone)}</TableCell>
-                        <TableCell className="hidden whitespace-nowrap tabular-nums lg:table-cell">
+                        <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">{timeOnly(v.checkInAt, timezone)}</TableCell>
+                        <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">
                           {timeOnly(v.checkOutAt, timezone)}
                           {v.autoCheckedOut && (
                             <span className="ml-1 text-xs text-muted-foreground" title="Checked out automatically at midnight">
@@ -345,7 +348,7 @@ const Reports: React.FC = () => {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{duration(v)}</TableCell>
+                        <TableCell className="hidden text-right tabular-nums sm:table-cell">{duration(v)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

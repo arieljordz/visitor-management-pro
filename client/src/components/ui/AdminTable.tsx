@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 /** Hides a column below this breakpoint (the table still scrolls sideways if needed). */
-export type HideBelow = 'sm' | 'md' | 'lg' | 'xl';
+export type HideBelow = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 const HIDE_CLASS: Record<HideBelow, string> = {
   sm: 'hidden sm:table-cell',
   md: 'hidden md:table-cell',
   lg: 'hidden lg:table-cell',
   xl: 'hidden xl:table-cell',
+  '2xl': 'hidden 2xl:table-cell',
 };
 
 export interface Column {
@@ -33,7 +34,8 @@ export interface AdminTableProps {
   loading?: boolean;
   emptyMessage?: string;
   /** On phones (< md), render each row as this card instead of a table row. */
-  renderMobileCard?: (row: any) => React.ReactNode;
+  // never: accepts a renderer for any row type (rows are untyped here, like `data`).
+  renderMobileCard?: (row: never) => React.ReactNode;
 }
 
 /** Phone replacement for clickable column headers: pick a column, flip the direction. */
@@ -124,7 +126,7 @@ const AdminTable: React.FC<AdminTableProps> = ({
         )}
         <ul className="space-y-3">
           {data.map((row, index) => (
-            <li key={row?.id ?? index}>{renderMobileCard(row)}</li>
+            <li key={row?.id ?? index}>{renderMobileCard(row as never)}</li>
           ))}
         </ul>
       </div>
@@ -139,7 +141,7 @@ const AdminTable: React.FC<AdminTableProps> = ({
             {columns.map((column) => (
               <th
                 key={column.key}
-                className={`whitespace-nowrap px-3 py-3 text-left text-sm font-medium text-muted-foreground md:px-4 ${
+                className={`whitespace-nowrap px-3 py-3 text-left text-sm font-medium text-muted-foreground 2xl:px-4 ${
                   column.sortable ? 'cursor-pointer hover:text-foreground' : ''
                 } ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
                 onClick={() => column.sortable && handleSort(column.key)}
@@ -163,7 +165,7 @@ const AdminTable: React.FC<AdminTableProps> = ({
               {columns.map((column) => (
                 <td
                   key={column.key}
-                  className={`px-3 py-3 text-sm md:px-4 ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
+                  className={`px-3 py-3 text-sm 2xl:px-4 ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
                 >
                   {column.render
                     ? column.render(row[column.key], row)

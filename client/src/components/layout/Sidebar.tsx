@@ -130,6 +130,8 @@ const Sidebar: React.FC = () => {
                 <li key={item.id}>
                   <NavLink
                     to={item.path}
+                    // Also closes when tapping the page you're already on (no pathname change).
+                    onClick={closeMobile}
                     title={showLabels ? undefined : item.label}
                     aria-label={showLabels ? undefined : item.label}
                     className={({ isActive }) =>

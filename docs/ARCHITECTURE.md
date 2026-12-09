@@ -51,6 +51,15 @@ Two independent apps, no workspaces:
 
 The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRoute roles=…` and the sidebar both read it. A signed-in user without the role sees a 403 page instead of a redirect.
 
+### Responsive layout
+Supported from 360 px phones to desktops, using Tailwind's default breakpoints (`sm` 640, `md` 768, `lg` 1024, `xl` 1280).
+- **Shell** (`SidebarContext`): below `md` the sidebar is an off-canvas drawer, closed by default, and it closes on navigation or Esc. From `md` to `lg` it is an icon rail by default, and from `lg` up it is expanded. The tablet and desktop choice is remembered per browser in `localStorage` (`vms.sidebar.expanded.{tablet|desktop}`). The footer is static, and the layout respects safe-area insets (`viewport-fit=cover`).
+- **Hooks**: `useIsMobile` (< `md`), `useIsDesktop` (≥ `lg`) and `useMediaQuery` (`src/hooks/useMobile.tsx`) read the media query synchronously, so there is no desktop flash on phones. Tests set a width with `src/test/viewport.ts`.
+- **Lists**: `AdminTable` takes `renderMobileCard` (cards and a sort control below `md`) and per-column `hideBelow` (`sm`…`2xl`). Appointments, Visitors and On Site use cards on phones. Above that, secondary columns hide until `xl` or `2xl` and their values fold into the name or date cell. `lg` and `xl` count as narrow because the sidebar is expanded from `lg`. From `md` to `xl`, Appointments row actions shrink to Approve/Decline icons plus a "⋯" menu. Users and Reports keep a table on phones, and Users scrolls inside its card there. The Reports filters move into a bottom sheet on phones.
+- **Dialogs**: form dialogs use `ResponsiveDialogContent`, which is a centred modal from `md` up and a bottom sheet below it (`fullScreen` for the camera scanner).
+- **Touch**: below `md`, buttons, inputs and selects are 44 px tall. Inputs use 16 px text so iOS does not zoom. Row actions are always visible, never hover-only.
+- **Badge**: only the on-screen preview scales to fit. The printed label keeps its physical size.
+
 ## 3. Backend (`server/`)
 
 - Express 5, helmet, cors (allow-list from `CLIENT_URLS`, comma-separated), **cookie-parser**, compression, **express-rate-limit** on `/api/auth/*`.

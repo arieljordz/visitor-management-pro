@@ -42,21 +42,21 @@ const UserTable: React.FC<UserTableProps> = ({
       key: "name",
       header: "Name",
       sortable: true,
-      // Email has its own column from md up; below that it sits under the name.
+      // Email has its own column from xl up; below that it sits under the name.
       render: (_: unknown, row: User) => (
         <div className="min-w-0">
           <div className="font-medium">{row.name}</div>
-          <div className="max-w-[12rem] truncate text-xs text-muted-foreground md:hidden">{row.email}</div>
+          <div className="max-w-[12rem] truncate text-xs text-muted-foreground xl:hidden">{row.email}</div>
         </div>
       ),
     },
-    { key: "email", header: "Email", sortable: true, hideBelow: "md" },
+    { key: "email", header: "Email", sortable: true, hideBelow: "xl" },
     { key: "role", header: "Role", sortable: true, render: (_: unknown, row: User) => ROLE_LABELS[row.role] },
     { key: "status", header: "Status", render: (_: unknown, row: User) => <StatusBadge user={row} /> },
     {
       key: "lastLoginAt",
       header: "Last sign-in",
-      hideBelow: "lg",
+      hideBelow: "xl",
       sortable: true,
       render: (_: unknown, row: User) => (row.lastLoginAt ? formatDateInZone(row.lastLoginAt, timezone) : "Never"),
     },

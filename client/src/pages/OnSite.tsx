@@ -69,7 +69,7 @@ const OnSite: React.FC = () => {
       <PageHeader title="On Site" description="Everyone checked in right now. The list refreshes every 15 seconds." />
 
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 p-4 md:p-6">
           <CardTitle className="text-lg">
             On site now {data && <span className="text-muted-foreground">({data.length})</span>}
             {isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
@@ -92,7 +92,7 @@ const OnSite: React.FC = () => {
             </Button>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
           {isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : isError ? (

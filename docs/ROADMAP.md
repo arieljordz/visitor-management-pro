@@ -176,6 +176,29 @@ Legend: `[ ]` todo · `[x]` done
 - Still open, in your Render, Vercel, Atlas and Resend accounts: the Render settings and env vars, a deploy of current `main`, the Vercel project, the verified Resend domain, the first admin, and the smoke test.
 - Tests: server 204 (adds the admin bootstrap and the deployment settings), client 54. Lint: server 0 errors; client 21 errors, all older `any`s (unchanged).
 
+## Phase 8 — Responsive UI
+Done ahead of Phase 7's remaining items, which are all account/ops work and do not touch the client.
+- [x] Shell: phone drawer (closed by default, closes on navigate/Esc), tablet icon rail, desktop expanded; remembered per browser; remove the non-functional header search; static footer; safe-area insets
+- [x] Shared pieces: `ResponsiveDialogContent` (bottom sheet on phones) for all form dialogs; `AdminCard`/`PageHeader` wrap; compact pagination; toasts top-center on phones; 404 uses theme tokens
+- [x] Core lists as phone cards: Appointments (Approve/Decline buttons), Visitors, On Site; Front Desk search and results stack
+- [x] Reports filter sheet on phones; Reports and Users hide columns progressively
+- [x] Touch: 44 px controls and 16 px input text below `md`
+- [x] Badge preview fits narrow screens; print size unchanged
+- [x] Tests: layout shell, dialog sheet, pagination, `AdminTable` cards/columns, appointment cards, Reports filter sheet
+- [x] Checked in the browser at 360, 390, 768, 1024, 1280 and 1440 px
+
+**Acceptance:** at 360–1440 px no page scrolls sideways, every action is reachable by touch, and print output is unchanged.
+
+**Notes (Phase 8, 2026-12-09):**
+- Checked against the local dev server, read-only: pages were browsed and dialogs opened but nothing was saved. A script measured every page at 360, 390, 768, 1024, 1280 and 1440 px, and none scrolls sideways. The table cards fit without scrolling inside them, except Users on phones, where the table scrolls inside its card by design.
+- The check found and fixed four problems:
+  - The Dashboard list cards widened a phone page. The fix is `min-w-0` on the grid items and wrapping headers.
+  - Tapping the current page in the drawer left it open.
+  - The Reports date cell inherited `nowrap`.
+  - Tables still overflowed at `lg`. The expanded sidebar leaves about as much room as a tablet, so secondary columns now hide until `xl`/`2xl`, and cell padding stays at `px-3` until `2xl`.
+- The badge preview scaling has unit tests (`FitToWidth`). It was not seen on a real badge, because no visit was on site, and print output was not re-checked on a printer. Print styles are unchanged, and the transform is screen-only (`print:[transform:none]`).
+- Tests: client 72 (adds the shell, dialog sheet, pagination, `AdminTable`, appointment card, Reports filter sheet and `FitToWidth`). Lint: client 21 errors, all older `any`s (unchanged). Build passes.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)

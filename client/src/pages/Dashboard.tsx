@@ -148,9 +148,9 @@ const Dashboard: React.FC = () => {
             ))}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 md:gap-6 lg:grid-cols-2 [&>*]:min-w-0">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 md:p-6">
                 <CardTitle className="text-lg">Still expected today</CardTitle>
                 {canAccess(role, "frontDesk") && (
                   <Button variant="ghost" size="sm" asChild>
@@ -158,7 +158,7 @@ const Dashboard: React.FC = () => {
                   </Button>
                 )}
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
                 {data.expectedToday.length === 0 ? (
                   <p className="py-4 text-center text-sm text-muted-foreground">No one else is expected today.</p>
                 ) : (
@@ -172,7 +172,7 @@ const Dashboard: React.FC = () => {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 md:p-6">
                 <CardTitle className="text-lg">
                   Recent check-ins
                   {isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
@@ -183,7 +183,7 @@ const Dashboard: React.FC = () => {
                   </Button>
                 )}
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
                 {data.recentCheckIns.length === 0 ? (
                   <p className="py-4 text-center text-sm text-muted-foreground">No check-ins yet.</p>
                 ) : (

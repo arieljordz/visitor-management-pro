@@ -9,6 +9,7 @@ import { Ban, Check, Pencil, Trash2, X } from "lucide-react";
 import RowActionsMenu, { type RowAction } from "@/components/common/RowActionsMenu";
 import { formatDateInZone, formatDateTime } from "@/lib/datetime";
 import { useSite } from "@/hooks/useSite";
+import { BREAKPOINTS, useMediaQuery } from "@/hooks/useMobile";
 import { APPOINTMENT_STATUS_LABELS, type Appointment, type AppointmentStatus } from "@/types/appointment.types";
 import type { AppointmentSortColumn } from "@/services/appointments.service";
 
@@ -52,22 +53,28 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
   emptyMessage,
 }) => {
   const { timezone } = useSite();
+  // md–xl: the full action buttons do not fit beside the other columns.
+  const compactActions = useMediaQuery(`(min-width: ${BREAKPOINTS.md}px) and (max-width: ${BREAKPOINTS.xl - 1}px)`);
   const nameOf = (row: Appointment) =>
     row.visitorId?.fullname || `${row.visitorId?.firstname ?? ""} ${row.visitorId?.lastname ?? ""}`.trim();
+
+  /** Edit/View, Cancel and Delete: the "⋯" menu on phone cards and on tablet-width tables. */
+  const moreActions = (row: Appointment): RowAction[] => {
+    const closed = row.status === "declined" || row.status === "cancelled";
+    const more: RowAction[] = [{ label: closed ? "View" : "Edit", icon: Pencil, onSelect: () => onEdit(row) }];
+    if (canDecide(row) && row.status === "approved" && onCancelAppointment) {
+      more.push({ label: "Cancel appointment", icon: Ban, onSelect: () => onCancelAppointment(row), disabled: busyId === row.id });
+    }
+    if (onDelete) more.push({ label: "Delete", icon: Trash2, onSelect: () => onDelete(row.id), destructive: true });
+    return more;
+  };
 
   /** Phone card: who/when/status up top, decisions as full buttons, the rest in "⋯". */
   const renderMobileCard = (row: Appointment) => {
     const decide = canDecide(row);
     const busy = busyId === row.id;
     const name = nameOf(row);
-    const closed = row.status === "declined" || row.status === "cancelled";
-    const more: RowAction[] = [
-      { label: closed ? "View" : "Edit", icon: Pencil, onSelect: () => onEdit(row) },
-    ];
-    if (decide && row.status === "approved" && onCancelAppointment) {
-      more.push({ label: "Cancel appointment", icon: Ban, onSelect: () => onCancelAppointment(row), disabled: busy });
-    }
-    if (onDelete) more.push({ label: "Delete", icon: Trash2, onSelect: () => onDelete(row.id), destructive: true });
+    const more = moreActions(row);
     const pendingDecision = decide && row.status === "pending";
 
     return (
@@ -118,32 +125,50 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       key: "visitor",
       header: "Name",
       sortable: true,
-      render: (_: any, row: Appointment) =>
-        row.visitorId?.fullname ||
-        `${row.visitorId?.firstname} ${row.visitorId?.lastname}`,
+      // Email and host (from xl) and company (from 2xl) have their own columns; below that they sit under the name.
+      render: (_: any, row: Appointment) => (
+        <div className="min-w-0">
+          <div className="font-medium">{nameOf(row)}</div>
+          <div className="max-w-[11rem] truncate text-xs text-muted-foreground xl:hidden">
+            {[row.visitorId?.company, row.visitorId?.email].filter(Boolean).join(" · ")}
+          </div>
+          {row.hostId?.name && <div className="text-xs text-muted-foreground xl:hidden">Host: {row.hostId.name}</div>}
+          {row.visitorId?.company && (
+            <div className="hidden text-xs text-muted-foreground xl:block 2xl:hidden">{row.visitorId.company}</div>
+          )}
+        </div>
+      ),
     },
     {
       key: "visitorEmail",
       header: "Email",
       sortable: false,
-      render: (_: any, row: Appointment) => row.visitorId?.email || "-",
+      hideBelow: "xl",
+      render: (_: any, row: Appointment) => (
+        <div className="max-w-[12rem] truncate" title={row.visitorId?.email}>
+          {row.visitorId?.email || "-"}
+        </div>
+      ),
     },
     {
       key: "host",
       header: "Host",
       sortable: true,
+      hideBelow: "xl",
       render: (_: any, row: Appointment) => row.hostId?.name || "-",
     },
     {
       key: "visitorCompany",
       header: "Company",
       sortable: false,
+      hideBelow: "2xl",
       render: (_: any, row: Appointment) => row.visitorId?.company || "-",
     },
     {
       key: "purpose",
       header: "Purpose",
       sortable: true,
+      hideBelow: "xl",
       render: (_: any, row: Appointment) => row.purpose,
     },
     {
@@ -156,6 +181,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       key: "createdAt",
       header: "Created",
       sortable: true,
+      hideBelow: "2xl",
       render: (_: any, row: Appointment) => formatDateInZone(row.createdAt, timezone),
     },
     {
@@ -175,6 +201,24 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
         const decide = canDecide(row);
         const busy = busyId === row.id;
         const name = row.visitorId?.fullname || `${row.visitorId?.firstname ?? ""} ${row.visitorId?.lastname ?? ""}`.trim();
+        // Tablet widths: keep Approve/Decline as icons, fold the rest into "⋯".
+        if (compactActions) {
+          return (
+            <div className="flex items-center gap-1">
+              {decide && row.status === "pending" && onApprove && (
+                <Button variant="ghost" size="icon" className="text-green-600" title="Approve" aria-label={`Approve ${name}`} disabled={busy} onClick={() => onApprove(row)}>
+                  <Check className="h-4 w-4" />
+                </Button>
+              )}
+              {decide && row.status === "pending" && onDecline && (
+                <Button variant="ghost" size="icon" className="text-destructive" title="Decline" aria-label={`Decline ${name}`} disabled={busy} onClick={() => onDecline(row)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+              <RowActionsMenu label={`More actions for ${name}`} actions={moreActions(row)} />
+            </div>
+          );
+        }
         return (
         <div className="flex space-x-1">
           {decide && row.status === "pending" && onApprove && (
