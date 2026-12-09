@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { ResponsiveDialogContent } from "@/components/ui/responsive-dialog";
 import PaginationControls from "./PaginationControls";
 import AdminCard from "@/components/ui/AdminCard";
+import AdminTable from "@/components/ui/AdminTable";
+import { resetViewport, setViewportWidth } from "@/test/viewport";
 
 describe("ResponsiveDialogContent", () => {
   it("is a bottom sheet below md and a centred modal from md up", () => {
@@ -74,5 +76,35 @@ describe("AdminCard", () => {
     const actions = screen.getByRole("button", { name: "Add" }).parentElement!;
     expect(actions).toHaveClass("w-full", "sm:w-auto");
     expect(actions.parentElement).toHaveClass("flex-wrap");
+  });
+});
+
+describe("AdminTable", () => {
+  const columns = [
+    { key: "name", header: "Name", sortable: true },
+    { key: "email", header: "Email", hideBelow: "lg" as const },
+  ];
+  const data = [{ id: "1", name: "Ada", email: "ada@example.test" }];
+  const card = (row: { name: string }) => <article aria-label={row.name}>{row.name}</article>;
+
+  afterEach(resetViewport);
+
+  it("renders a table with hidden-below columns on wider screens", () => {
+    setViewportWidth(1024);
+    render(<AdminTable columns={columns} data={data} renderMobileCard={card} />);
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Email" })).toHaveClass("hidden", "lg:table-cell");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  });
+
+  it("renders cards on a phone, but only when a card renderer is given", () => {
+    setViewportWidth(360);
+    const { unmount } = render(<AdminTable columns={columns} data={data} renderMobileCard={card} onSort={vi.fn()} />);
+    expect(screen.getByRole("article", { name: "Ada" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    unmount();
+
+    render(<AdminTable columns={columns} data={data} />);
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 });

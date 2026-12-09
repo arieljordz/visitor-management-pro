@@ -1,11 +1,26 @@
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSort, faSortUp, faSortDown } from '@fortawesome/free-solid-svg-icons';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
+import { useIsMobile } from '@/hooks/useMobile';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+/** Hides a column below this breakpoint (the table still scrolls sideways if needed). */
+export type HideBelow = 'sm' | 'md' | 'lg' | 'xl';
+
+const HIDE_CLASS: Record<HideBelow, string> = {
+  sm: 'hidden sm:table-cell',
+  md: 'hidden md:table-cell',
+  lg: 'hidden lg:table-cell',
+  xl: 'hidden xl:table-cell',
+};
 
 export interface Column {
   key: string;
   header: string;
   sortable?: boolean;
+  hideBelow?: HideBelow;
   render?: (value: any, row: any) => React.ReactNode;
 }
 
@@ -17,7 +32,47 @@ export interface AdminTableProps {
   onSort?: (column: string) => void;
   loading?: boolean;
   emptyMessage?: string;
+  /** On phones (< md), render each row as this card instead of a table row. */
+  renderMobileCard?: (row: any) => React.ReactNode;
 }
+
+/** Phone replacement for clickable column headers: pick a column, flip the direction. */
+const MobileSort: React.FC<{
+  columns: Column[];
+  sortColumn?: string;
+  sortDirection?: 'asc' | 'desc';
+  onSort: (column: string) => void;
+}> = ({ columns, sortColumn, sortDirection, onSort }) => {
+  const sortable = columns.filter((c) => c.sortable);
+  if (sortable.length === 0) return null;
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <Select value={sortColumn} onValueChange={(v) => v !== sortColumn && onSort(v)}>
+        <SelectTrigger className="h-11 flex-1" aria-label="Sort by">
+          <SelectValue placeholder="Sort by" />
+        </SelectTrigger>
+        <SelectContent>
+          {sortable.map((c) => (
+            <SelectItem key={c.key} value={c.key} className="min-h-11">
+              {c.header}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className="h-11 w-11"
+        disabled={!sortColumn}
+        aria-label={sortDirection === 'asc' ? 'Sorted ascending, switch to descending' : 'Sorted descending, switch to ascending'}
+        onClick={() => sortColumn && onSort(sortColumn)}
+      >
+        {sortDirection === 'asc' ? <ArrowUpNarrowWide className="h-4 w-4" /> : <ArrowDownWideNarrow className="h-4 w-4" />}
+      </Button>
+    </div>
+  );
+};
 
 const AdminTable: React.FC<AdminTableProps> = ({
   columns,
@@ -26,8 +81,11 @@ const AdminTable: React.FC<AdminTableProps> = ({
   sortDirection,
   onSort,
   loading = false,
-  emptyMessage = 'No data available'
+  emptyMessage = 'No data available',
+  renderMobileCard,
 }) => {
+  const isMobile = useIsMobile();
+
   const handleSort = (column: string) => {
     if (onSort) {
       onSort(column);
@@ -52,8 +110,23 @@ const AdminTable: React.FC<AdminTableProps> = ({
 
   if (data.length === 0) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-muted-foreground">{emptyMessage}</p>
+      <div className="flex h-40 items-center justify-center md:h-64">
+        <p className="text-center text-muted-foreground">{emptyMessage}</p>
+      </div>
+    );
+  }
+
+  if (isMobile && renderMobileCard) {
+    return (
+      <div>
+        {onSort && (
+          <MobileSort columns={columns} sortColumn={sortColumn} sortDirection={sortDirection} onSort={handleSort} />
+        )}
+        <ul className="space-y-3">
+          {data.map((row, index) => (
+            <li key={row?.id ?? index}>{renderMobileCard(row)}</li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -66,16 +139,16 @@ const AdminTable: React.FC<AdminTableProps> = ({
             {columns.map((column) => (
               <th
                 key={column.key}
-                className={`px-4 py-3 text-left text-sm font-medium text-muted-foreground ${
+                className={`whitespace-nowrap px-3 py-3 text-left text-sm font-medium text-muted-foreground md:px-4 ${
                   column.sortable ? 'cursor-pointer hover:text-foreground' : ''
-                }`}
+                } ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
                 onClick={() => column.sortable && handleSort(column.key)}
               >
                 <div className="flex items-center">
                   {column.header}
                   {column.sortable && (
-                    <FontAwesomeIcon 
-                      icon={getSortIcon(column.key)} 
+                    <FontAwesomeIcon
+                      icon={getSortIcon(column.key)}
                       className="ml-2 h-3 w-3"
                     />
                   )}
@@ -88,7 +161,10 @@ const AdminTable: React.FC<AdminTableProps> = ({
           {data.map((row, index) => (
             <tr key={index} className="border-b hover:bg-muted/50">
               {columns.map((column) => (
-                <td key={column.key} className="px-4 py-3 text-sm">
+                <td
+                  key={column.key}
+                  className={`px-3 py-3 text-sm md:px-4 ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
+                >
                   {column.render
                     ? column.render(row[column.key], row)
                     : row[column.key]

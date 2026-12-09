@@ -5,7 +5,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Ban, Check, X } from "lucide-react";
+import { Ban, Check, Pencil, Trash2, X } from "lucide-react";
+import RowActionsMenu, { type RowAction } from "@/components/common/RowActionsMenu";
 import { formatDateInZone, formatDateTime } from "@/lib/datetime";
 import { useSite } from "@/hooks/useSite";
 import { APPOINTMENT_STATUS_LABELS, type Appointment, type AppointmentStatus } from "@/types/appointment.types";
@@ -51,6 +52,67 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
   emptyMessage,
 }) => {
   const { timezone } = useSite();
+  const nameOf = (row: Appointment) =>
+    row.visitorId?.fullname || `${row.visitorId?.firstname ?? ""} ${row.visitorId?.lastname ?? ""}`.trim();
+
+  /** Phone card: who/when/status up top, decisions as full buttons, the rest in "⋯". */
+  const renderMobileCard = (row: Appointment) => {
+    const decide = canDecide(row);
+    const busy = busyId === row.id;
+    const name = nameOf(row);
+    const closed = row.status === "declined" || row.status === "cancelled";
+    const more: RowAction[] = [
+      { label: closed ? "View" : "Edit", icon: Pencil, onSelect: () => onEdit(row) },
+    ];
+    if (decide && row.status === "approved" && onCancelAppointment) {
+      more.push({ label: "Cancel appointment", icon: Ban, onSelect: () => onCancelAppointment(row), disabled: busy });
+    }
+    if (onDelete) more.push({ label: "Delete", icon: Trash2, onSelect: () => onDelete(row.id), destructive: true });
+    const pendingDecision = decide && row.status === "pending";
+
+    return (
+      <article className="rounded-lg border bg-card p-3" aria-label={name}>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="truncate font-medium">{name || "-"}</h4>
+              <Badge variant={STATUS_VARIANT[row.status]}>{APPOINTMENT_STATUS_LABELS[row.status] ?? row.status}</Badge>
+            </div>
+            <p className="text-sm">{formatDateTime(row.scheduledAt, timezone)}</p>
+            <p className="truncate text-sm text-muted-foreground">
+              {[row.hostId?.name && `Host: ${row.hostId.name}`, row.visitorId?.company].filter(Boolean).join(" · ") || "-"}
+            </p>
+            {row.purpose && <p className="line-clamp-2 text-sm text-muted-foreground">{row.purpose}</p>}
+            {row.status === "declined" && row.declineReason && (
+              <p className="mt-1 text-xs text-muted-foreground">Reason: {row.declineReason}</p>
+            )}
+          </div>
+          <RowActionsMenu label={`More actions for ${name}`} actions={more} />
+        </div>
+        {pendingDecision && (onApprove || onDecline) && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {onApprove && (
+              <Button className="h-11" disabled={busy} onClick={() => onApprove(row)} aria-label={`Approve ${name}`}>
+                <Check className="mr-1 h-4 w-4" /> Approve
+              </Button>
+            )}
+            {onDecline && (
+              <Button
+                variant="outline"
+                className="h-11 text-destructive"
+                disabled={busy}
+                onClick={() => onDecline(row)}
+                aria-label={`Decline ${name}`}
+              >
+                <X className="mr-1 h-4 w-4" /> Decline
+              </Button>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
+
   const columns: Column[] = [
     {
       key: "visitor",
@@ -190,6 +252,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       sortDirection={sortDirection}
       onSort={(column) => onSort(column as AppointmentSortColumn)}
       emptyMessage={emptyMessage}
+      renderMobileCard={renderMobileCard}
     />
   );
 };

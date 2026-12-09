@@ -49,14 +49,14 @@ const VisitRow: React.FC<{
           {nameOf(visit.visitorId)}
           {visit.visitorId?.company && <span className="font-normal text-muted-foreground"> · {visit.visitorId.company}</span>}
         </p>
-        <p className="truncate text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground sm:truncate">
           Visiting {visit.hostId?.name ?? "-"} · {visit.purpose}
           {when && ` · ${visit.status === "checked_in" ? "in since" : "expected"} ${formatDateTime(when, timezone)}`}
         </p>
       </div>
       <Badge variant={visit.status === "checked_in" ? "default" : "secondary"}>{VISIT_STATUS_LABELS[visit.status]}</Badge>
       {visit.status === "expected" && (
-        <Button size={highlight ? "lg" : "sm"} disabled={busy} onClick={() => onCheckIn(visit)} autoFocus={focusAction}>
+        <Button size={highlight ? "lg" : "sm"} className="max-sm:h-11 max-sm:w-full" disabled={busy} onClick={() => onCheckIn(visit)} autoFocus={focusAction}>
           {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <LogIn className="mr-1 h-4 w-4" />}
           Check in & print badge
         </Button>
@@ -64,6 +64,7 @@ const VisitRow: React.FC<{
       {visit.status === "checked_in" && (
         <Button
           size={highlight ? "lg" : "sm"}
+          className="max-sm:h-11 max-sm:w-full"
           variant="outline"
           disabled={busy}
           onClick={() => onCheckOut(visit)}
@@ -197,7 +198,7 @@ const FrontDesk: React.FC = () => {
               void search(text);
             }}
           >
-            <div className="relative min-w-[240px] flex-1">
+            <div className="relative w-full sm:w-auto sm:min-w-[240px] sm:flex-1">
               <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
                 ref={inputRef}
@@ -219,20 +220,20 @@ const FrontDesk: React.FC = () => {
                   type="button"
                   onClick={reset}
                   aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
               )}
             </div>
-            <Button type="submit" size="lg" disabled={!text.trim() || searching}>
+            <Button type="submit" size="lg" className="flex-1 max-sm:px-3 sm:flex-none" disabled={!text.trim() || searching}>
               {searching ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}
               Search
             </Button>
-            <Button type="button" size="lg" variant="outline" onClick={() => setCameraOpen(true)}>
+            <Button type="button" size="lg" variant="outline" className="flex-1 max-sm:px-3 sm:flex-none" onClick={() => setCameraOpen(true)}>
               <Camera className="mr-1 h-4 w-4" /> Camera
             </Button>
-            <Button type="button" size="lg" variant="secondary" onClick={() => setWalkIn({ visitor: null, text: "" })}>
+            <Button type="button" size="lg" variant="secondary" className="flex-1 max-sm:px-3 sm:flex-none" onClick={() => setWalkIn({ visitor: null, text: "" })}>
               <UserPlus className="mr-1 h-4 w-4" /> Walk-in
             </Button>
           </form>

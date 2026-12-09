@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import visitsService from "@/services/visits.service";
 import { useSite } from "@/hooks/useSite";
+import { useIsMobile } from "@/hooks/useMobile";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
 import type { Visit } from "@/types/visit.types";
@@ -31,6 +32,7 @@ const duration = (from: string, now: number) => {
 const OnSite: React.FC = () => {
   const queryClient = useQueryClient();
   const { timezone } = useSite();
+  const isMobile = useIsMobile();
   const [filter, setFilter] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -72,18 +74,18 @@ const OnSite: React.FC = () => {
             On site now {data && <span className="text-muted-foreground">({data.length})</span>}
             {isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
           </CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-auto">
               <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter by name, company, host…"
                 aria-label="Filter the on-site list"
-                className="w-64 pl-8"
+                className="w-full pl-8 sm:w-64"
               />
             </div>
-            <Button variant="outline" asChild>
+            <Button variant="outline" asChild className="w-full sm:w-auto">
               <Link to="/front-desk">
                 <ScanLine className="mr-1 h-4 w-4" /> Scan to check out
               </Link>
@@ -99,13 +101,53 @@ const OnSite: React.FC = () => {
             <p className="py-6 text-center text-sm text-muted-foreground">
               {data?.length ? "No one on site matches the filter." : "No one is checked in."}
             </p>
+          ) : isMobile ? (
+            <ul className="space-y-3">
+              {rows.map((v) => (
+                <li key={v.id}>
+                  <article className="rounded-lg border bg-card p-3" aria-label={nameOf(v)}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="truncate font-medium">{nameOf(v)}</h4>
+                      {v.type === "walk_in" && <Badge variant="outline">Walk-in</Badge>}
+                    </div>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {[v.visitorId?.company, v.hostId?.name && `Host: ${v.hostId.name}`].filter(Boolean).join(" · ") || "-"}
+                    </p>
+                    {v.purpose && <p className="line-clamp-2 text-sm text-muted-foreground">{v.purpose}</p>}
+                    {v.checkInAt && (
+                      <p className="text-sm">
+                        In since {formatDateTime(v.checkInAt, timezone)}
+                        <span className="text-muted-foreground"> · {duration(v.checkInAt, dataUpdatedAt || Date.now())}</span>
+                      </p>
+                    )}
+                    <div className="mt-3 flex gap-2">
+                      <Button
+                        className="h-11 flex-1"
+                        variant="outline"
+                        disabled={busyId === v.id}
+                        onClick={() => checkOut(v)}
+                        aria-label={`Check out ${nameOf(v)}`}
+                      >
+                        {busyId === v.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <LogOut className="mr-1 h-4 w-4" />}
+                        Check out
+                      </Button>
+                      <Button variant="ghost" className="h-11 w-11 p-0" asChild>
+                        <Link to={`/visits/${v.id}/badge`} aria-label={`Reprint badge for ${nameOf(v)}`} title="Reprint badge">
+                          <Printer className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Visitor</TableHead>
                   <TableHead>Host</TableHead>
-                  <TableHead>Purpose</TableHead>
+                  <TableHead className="hidden lg:table-cell">Purpose</TableHead>
                   <TableHead>Checked in</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -125,7 +167,7 @@ const OnSite: React.FC = () => {
                       </div>
                     </TableCell>
                     <TableCell>{v.hostId?.name ?? "-"}</TableCell>
-                    <TableCell className="max-w-[16rem] truncate">{v.purpose}</TableCell>
+                    <TableCell className="hidden max-w-[16rem] truncate lg:table-cell">{v.purpose}</TableCell>
                     <TableCell>
                       {v.checkInAt ? (
                         <>

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppointmentCreateModal from "./AppointmentCreateModal";
 import AppointmentTable from "./AppointmentTable";
 import DeclineAppointmentDialog from "./DeclineAppointmentDialog";
 import type { Appointment, AppointmentStatus } from "@/types/appointment.types";
 import type { UserRole } from "@/types/user.types";
+import { resetViewport, setViewportWidth } from "@/test/viewport";
 
 const auth = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth.current }));
@@ -139,6 +140,37 @@ describe("AppointmentTable actions", () => {
     renderTable([appointment("pending")], false);
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /decline/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("AppointmentTable on a phone", () => {
+  afterEach(resetViewport);
+
+  it("shows cards with Approve/Decline buttons and the rest in a menu", () => {
+    setViewportWidth(390);
+    const pending = appointment("pending");
+    const onApprove = vi.fn();
+    wrap(
+      <AppointmentTable
+        data={[pending]}
+        sortColumn="createdAt"
+        sortDirection="desc"
+        onSort={vi.fn()}
+        onEdit={vi.fn()}
+        canDecide={() => true}
+        onApprove={onApprove}
+        onDecline={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const card = screen.getByRole("article", { name: "Jane Doe" });
+    expect(within(card).getByText("Pending")).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Approve Jane Doe" }));
+    expect(onApprove).toHaveBeenCalledWith(pending);
+    expect(within(card).getByRole("button", { name: "More actions for Jane Doe" })).toBeInTheDocument();
+    // Column-header sorting is replaced by a sort control.
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toBeInTheDocument();
   });
 });
 
