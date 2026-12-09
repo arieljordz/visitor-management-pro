@@ -19,16 +19,14 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex bg-background">
+      <div className="flex min-h-dvh bg-background">
         <Sidebar />
-        {/* min-w-0: a wide table scrolls inside its card instead of widening the page. */}
-        <div className="flex min-w-0 flex-col flex-1 transition-all duration-300 ease-smooth">
-          <ContentWrapper>
-            <Header />
-            <main className="flex-1 pb-8">{children}</main>
-          </ContentWrapper>
+        {/* min-w-0 (in ContentWrapper): a wide table scrolls inside its card instead of widening the page. */}
+        <ContentWrapper>
+          <Header />
+          <main className="flex-1 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">{children}</main>
           <Footer />
-        </div>
+        </ContentWrapper>
       </div>
     </SidebarProvider>
   );

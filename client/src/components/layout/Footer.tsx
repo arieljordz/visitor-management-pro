@@ -1,26 +1,10 @@
 import React from "react";
-import { useSidebar } from "@/contexts/SidebarContext";
 
-const Footer: React.FC = () => {
-  const { isOpen } = useSidebar();
-
-  return (
-    <footer
-      className={`
-        fixed bottom-0 z-50 border-t bg-card px-6 py-4 transition-all duration-300 ease-smooth
-        w-full left-0 
-        ${isOpen ? "md:left-64 md:w-[calc(100%-16rem)]" : "md:left-16 md:w-[calc(100%-4rem)]"}
-      `}
-    >
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <div>
-          © {new Date().getFullYear()} Visitor Management Pro
-        </div>
-        <div className="flex items-center space-x-4">
-        </div>
-      </div>
-    </footer>
-  );
-};
+/** Sits at the end of the page content (not fixed), so it never covers buttons on small screens. */
+const Footer: React.FC = () => (
+  <footer className="border-t bg-card px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-muted-foreground md:px-6">
+    © {new Date().getFullYear()} Visitor Management Pro
+  </footer>
+);
 
 export default Footer;
