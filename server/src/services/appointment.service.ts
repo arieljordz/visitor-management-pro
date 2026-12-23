@@ -1,23 +1,26 @@
 // services/appointment.service.ts
-import { PipelineStage, Types, type ClientSession } from "mongoose";
+// Booking and deciding on appointments (status rules: utils/transitions.ts).
+// An approved appointment always has a visit, so whatever changes both runs in one
+// transaction. Emails go out only after it has been saved.
+import { Types, type ClientSession } from "mongoose";
 import Appointment from "../models/Appointment.model";
-import Site from "../models/Site.model";
 import Visitor from "../models/Visitor.model";
 import User from "../models/User.model";
 import { AppError } from "../middleware/error.middleware";
-import { buildPageMeta, escapeRegex } from "../utils/helpers";
+import { buildPageMeta } from "../utils/helpers";
+import { pageWithPeople } from "../utils/personLookups";
 import { formatInZone, startOfDayInZone } from "../utils/timezone";
 import { inTransaction } from "../utils/transaction";
 import { APPOINTMENT_TRANSITIONS, assertTransition, type AppointmentStatus } from "../utils/transitions";
 import type { ListQuery } from "../utils/validators";
 import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
 import type { AuthUser } from "../types/auth.types";
-import { requireSiteId } from "./site.service";
+import { requireSiteId, siteTimezone } from "./site.service";
 import Visit from "../models/Visit.model";
 import { findOrCreateVisitor, type VisitorInput } from "./visitor.service";
 import { createVisit, transitionVisit } from "./visit.service";
+import { notify } from "./notify";
 import {
-  notify,
   sendAppointmentDeclined,
   sendAppointmentRequest,
   sendVisitCancelled,
@@ -61,74 +64,30 @@ const toAppointmentDto = (row: any) => {
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-/**
- * Lists appointments with search over the referenced visitor and host.
- * A plain find() cannot filter on "visitorId.fullname" because the refs are not
- * populated at query time, so this joins with $lookup first and then matches.
- */
 export type AppointmentListQuery = ListQuery<AppointmentSortColumn> & {
   status?: AppointmentStatus;
   hostId?: string;
 };
 
+/** The viewer's appointments: filtered, searched over visitor, host and purpose, and paged. */
 export const listAppointments = async (q: AppointmentListQuery, viewer: AuthUser) => {
-  const term = q.search ?? q.q;
-  const filters = {
-    ...(q.status ? { status: q.status } : {}),
-    ...(q.hostId ? { hostId: new Types.ObjectId(q.hostId) } : {}),
-  };
-  const pipeline: PipelineStage[] = [
-    // Scope last, so a host's own-appointments rule wins over a hostId filter.
-    { $match: { ...filters, ...scopeFilter(viewer) } },
-    { $lookup: { from: Visitor.collection.name, localField: "visitorId", foreignField: "_id", as: "visitor" } },
-    { $unwind: { path: "$visitor", preserveNullAndEmptyArrays: true } },
-    {
-      $lookup: {
-        from: User.collection.name,
-        localField: "hostId",
-        foreignField: "_id",
-        as: "host",
-        pipeline: [{ $project: { name: 1, email: 1 } }],
-      },
+  const { rows, total } = await pageWithPeople(Appointment, {
+    match: {
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.hostId ? { hostId: new Types.ObjectId(q.hostId) } : {}),
+      // Scope last, so a host's own-appointments rule wins over a hostId filter.
+      ...scopeFilter(viewer),
     },
-    { $unwind: { path: "$host", preserveNullAndEmptyArrays: true } },
-  ];
-
-  if (term) {
-    const rx = { $regex: escapeRegex(term), $options: "i" };
-    pipeline.push({
-      $match: {
-        $or: [
-          { "visitor.firstname": rx },
-          { "visitor.lastname": rx },
-          { "visitor.fullname": rx },
-          { "visitor.email": rx },
-          { "visitor.phone": rx },
-          { "visitor.company": rx },
-          { "host.name": rx },
-          { purpose: rx },
-        ],
-      },
-    });
-  }
-
-  pipeline.push({
-    $facet: {
-      items: [
-        { $sort: { [sortField[q.sortColumn]]: q.sortOrder === "asc" ? 1 : -1, _id: 1 } },
-        { $skip: (q.page - 1) * q.limit },
-        { $limit: q.limit },
-      ],
-      total: [{ $count: "count" }],
-    },
+    term: q.search ?? q.q,
+    sortBy: sortField[q.sortColumn],
+    sortOrder: q.sortOrder,
+    skip: (q.page - 1) * q.limit,
+    limit: q.limit,
   });
-
-  const [result] = await Appointment.aggregate(pipeline);
-  const items = (result?.items ?? []).map(toAppointmentDto);
-  const total: number = result?.total?.[0]?.count ?? 0;
-  return { items, meta: buildPageMeta(q.page, q.limit, total) };
+  return { items: rows.map(toAppointmentDto), meta: buildPageMeta(q.page, q.limit, total) };
 };
 
+/** One appointment with its visitor and host. A host asking for someone else's gets a 404, not a 403. */
 export const getAppointment = async (id: string, viewer: AuthUser) => {
   const appointment = await Appointment.findOne({ _id: id, ...scopeFilter(viewer) })
     .populate("visitorId", VISITOR_FIELDS)
@@ -160,8 +119,6 @@ const changedByOther = () => new AppError("The appointment was changed by someon
 
 /** Earlier today is allowed (a late booking for someone about to arrive); earlier days are not. */
 const isPastDay = (date: Date, timezone: string) => date < startOfDayInZone(new Date(), timezone);
-
-const siteTimezone = async (siteId: string) => (await Site.findById(siteId).select("timezone"))?.timezone ?? "UTC";
 
 const assertNotPastDay = async (scheduledAt: Date, siteId: string) => {
   if (!isPastDay(scheduledAt, await siteTimezone(siteId))) return;
@@ -366,6 +323,7 @@ export const deleteAppointment = async (id: string, viewer: AuthUser) =>
     await Appointment.deleteOne({ _id: current._id }, { session });
   });
 
+/** Totals by status for the viewer's site. */
 export const appointmentStats = async (viewer: AuthUser) => {
   const count = (s: AppointmentStatus) => ({ $sum: { $cond: [{ $eq: ["$status", s] }, 1, 0] } });
   const [overview] = await Appointment.aggregate([

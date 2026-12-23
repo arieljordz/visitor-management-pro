@@ -6,6 +6,7 @@ import type { EmailMessage, EmailProvider } from "./index";
 const RESEND_URL = "https://api.resend.com/emails";
 const TIMEOUT_MS = 10_000;
 
+/** Production: sends through Resend's HTTP API. Throws on failure; callers log it. */
 export class ResendEmailProvider implements EmailProvider {
   readonly name = "resend";
 

@@ -3,6 +3,7 @@
 // or directly as "checked_in" for a walk-in (Phase 5). Status changes go through
 // services/visit.service.ts, which enforces utils/transitions.ts.
 import mongoose, { Document, Schema, Types } from "mongoose";
+import { toJSONWithId } from "../utils/toJSON";
 import { VISIT_STATUSES, type VisitStatus } from "../utils/transitions";
 
 export const VISIT_TYPES = ["pre_registered", "walk_in"] as const;
@@ -53,14 +54,7 @@ const visitSchema = new Schema<IVisitDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id);
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: toJSONWithId(),
   },
 );
 
@@ -70,7 +64,10 @@ visitSchema.index(
   { siteId: 1, visitorId: 1 },
   { name: "one_open_visit_per_visitor", unique: true, partialFilterExpression: { status: "checked_in" } },
 );
-visitSchema.index({ siteId: 1, status: 1 });
+// Expected today, on site now, dashboard counts and the hourly job.
+visitSchema.index({ siteId: 1, status: 1, expectedAt: 1 });
+// Has this visitor ever been here? (before deleting a visitor)
+visitSchema.index({ visitorId: 1 });
 visitSchema.index({ siteId: 1, checkInAt: -1 });
 visitSchema.index({ hostId: 1, expectedAt: 1 });
 visitSchema.index({ appointmentId: 1 }, { sparse: true });

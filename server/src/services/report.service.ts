@@ -1,17 +1,15 @@
 // services/report.service.ts
-// Visit history for /reports: one filter pipeline shared by the paged list and the CSV
+// Visit history for /reports: one set of filters shared by the paged list and the CSV
 // export, so the file always matches what the table shows. Dates are site-local days.
-import { PipelineStage, Types } from "mongoose";
+import { Types } from "mongoose";
 import Visit from "../models/Visit.model";
-import Visitor from "../models/Visitor.model";
-import User from "../models/User.model";
-import Site from "../models/Site.model";
-import { buildPageMeta, escapeRegex } from "../utils/helpers";
+import { buildPageMeta, visitorName } from "../utils/helpers";
+import { findWithPeople, pageWithPeople, type PeopleListOptions, type PeopleRow } from "../utils/personLookups";
 import { dayRangeInZone, formatLocalStamp, localDateKey, localDateToUtc } from "../utils/timezone";
 import type { VisitStatus } from "../utils/transitions";
 import type { VisitSortColumn } from "../schemas/visit.schemas";
 import type { AuthUser } from "../types/auth.types";
-import { requireSiteId } from "./site.service";
+import { requireSiteId, siteTimezone } from "./site.service";
 
 export interface VisitFilters {
   /** Site-local dates, inclusive: "2026-12-01". */
@@ -40,70 +38,46 @@ const sortField: Record<VisitSortColumn, string> = {
   checkOutAt: "checkOutAt",
 };
 
-const siteTimezone = async (siteId: string) => (await Site.findById(siteId).select("timezone"))?.timezone ?? "UTC";
+/** A visit's date: when they arrived, else when they were expected. */
+const VISIT_DATE = { $ifNull: ["$checkInAt", { $ifNull: ["$expectedAt", "$createdAt"] }] };
 
-/** Everything up to (not including) sorting and paging. */
-const filterPipeline = (f: VisitFilters, viewer: AuthUser, siteId: string, timezone: string): PipelineStage[] => {
-  const match: Record<string, unknown> = { siteId: new Types.ObjectId(siteId) };
+/** The same rule written as conditions on stored fields, so the date filter can use an index. */
+const visitDateIn = (range: Record<string, Date>) => ({
+  $or: [
+    { checkInAt: range },
+    { checkInAt: null, expectedAt: range },
+    { checkInAt: null, expectedAt: null, createdAt: range },
+  ],
+});
+
+/** The filters and order the list and the export share; each adds its own paging. */
+const historyOptions = (
+  f: VisitFilters,
+  viewer: AuthUser,
+  siteId: string,
+  timezone: string,
+): Omit<PeopleListOptions, "limit"> => {
   // Hosts only ever see their own visitors, whatever hostId they ask for.
   const hostId = viewer.role === "host" ? viewer.id : f.hostId;
-  if (hostId) match.hostId = new Types.ObjectId(hostId);
-  if (f.status) match.status = f.status;
-
-  // A visit's date: when they arrived, else when they were expected.
-  const stages: PipelineStage[] = [
-    { $match: match },
-    { $addFields: { visitDate: { $ifNull: ["$checkInAt", { $ifNull: ["$expectedAt", "$createdAt"] }] } } },
-  ];
   const range: Record<string, Date> = {};
   if (f.from) range.$gte = localDateToUtc(f.from, timezone);
   if (f.to) range.$lt = dayRangeInZone(localDateToUtc(f.to, timezone), timezone).end;
-  if (f.from || f.to) stages.push({ $match: { visitDate: range } });
-
-  stages.push(
-    { $lookup: { from: Visitor.collection.name, localField: "visitorId", foreignField: "_id", as: "visitor" } },
-    { $unwind: { path: "$visitor", preserveNullAndEmptyArrays: true } },
-    {
-      $lookup: {
-        from: User.collection.name,
-        localField: "hostId",
-        foreignField: "_id",
-        as: "host",
-        pipeline: [{ $project: { name: 1, email: 1 } }],
-      },
+  return {
+    match: {
+      siteId: new Types.ObjectId(siteId),
+      ...(hostId ? { hostId: new Types.ObjectId(hostId) } : {}),
+      ...(f.status ? { status: f.status } : {}),
+      ...(f.from || f.to ? visitDateIn(range) : {}),
     },
-    { $unwind: { path: "$host", preserveNullAndEmptyArrays: true } },
-  );
-
-  if (f.q) {
-    const rx = { $regex: escapeRegex(f.q), $options: "i" };
-    stages.push({
-      $match: {
-        $or: [
-          { "visitor.fullname": rx },
-          { "visitor.firstname": rx },
-          { "visitor.lastname": rx },
-          { "visitor.email": rx },
-          { "visitor.phone": rx },
-          { "visitor.company": rx },
-          { "host.name": rx },
-          { purpose: rx },
-        ],
-      },
-    });
-  }
-  return stages;
+    addFields: { visitDate: VISIT_DATE },
+    term: f.q,
+    sortBy: sortField[f.sortColumn],
+    sortOrder: f.sortOrder,
+  };
 };
 
-const sortStage = (f: VisitFilters): PipelineStage.Sort => ({
-  $sort: { [sortField[f.sortColumn]]: f.sortOrder === "asc" ? 1 : -1, _id: 1 },
-});
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Row = any;
-
 /** Same shape as the front-desk visits: visitorId / hostId hold the objects. */
-const toVisitDto = (row: Row) => {
+const toVisitDto = (row: PeopleRow) => {
   const { _id, __v, visitor, host, qrToken, ...rest } = row;
   void __v;
   void qrToken; // never leaves the server in a report
@@ -124,24 +98,17 @@ const toVisitDto = (row: Row) => {
     hostId: host ? { id: String(host._id), name: host.name, email: host.email } : null,
   };
 };
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
+/** One page of the visit history. Never includes QR tokens. */
 export const listVisits = async (q: VisitListQuery, viewer: AuthUser) => {
   const siteId = requireSiteId(viewer);
   const timezone = await siteTimezone(siteId);
-  const [result] = await Visit.aggregate([
-    ...filterPipeline(q, viewer, siteId, timezone),
-    {
-      $facet: {
-        items: [sortStage(q), { $skip: (q.page - 1) * q.limit }, { $limit: q.limit }],
-        total: [{ $count: "count" }],
-      },
-    },
-  ]);
-  return {
-    items: (result?.items ?? []).map(toVisitDto),
-    meta: buildPageMeta(q.page, q.limit, result?.total?.[0]?.count ?? 0),
-  };
+  const { rows, total } = await pageWithPeople(Visit, {
+    ...historyOptions(q, viewer, siteId, timezone),
+    skip: (q.page - 1) * q.limit,
+    limit: q.limit,
+  });
+  return { items: rows.map(toVisitDto), meta: buildPageMeta(q.page, q.limit, total) };
 };
 
 // ---------------------------------------------------------------- CSV
@@ -187,7 +154,7 @@ export const csvCell = (value: unknown): string => {
   return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-const toCsvRow = (row: Row, timezone: string): string[] => {
+const toCsvRow = (row: PeopleRow, timezone: string): string[] => {
   const stamp = (d?: Date | null) => (d ? formatLocalStamp(new Date(d), timezone) : "");
   const v = row.visitor ?? {};
   const minutes =
@@ -196,7 +163,7 @@ const toCsvRow = (row: Row, timezone: string): string[] => {
       : "";
   return [
     localDateKey(new Date(row.visitDate), timezone),
-    v.fullname || [v.firstname, v.lastname].filter(Boolean).join(" "),
+    visitorName(v),
     v.company ?? "",
     v.email ?? "",
     v.phone ?? "",
@@ -219,11 +186,10 @@ const toCsvRow = (row: Row, timezone: string): string[] => {
 export const exportVisitsCsv = async (f: VisitFilters, viewer: AuthUser) => {
   const siteId = requireSiteId(viewer);
   const timezone = await siteTimezone(siteId);
-  const rows: Row[] = await Visit.aggregate([
-    ...filterPipeline(f, viewer, siteId, timezone),
-    sortStage(f),
-    { $limit: CSV_MAX_ROWS + 1 },
-  ]);
+  const rows = await findWithPeople(Visit, {
+    ...historyOptions(f, viewer, siteId, timezone),
+    limit: CSV_MAX_ROWS + 1, // one extra row tells us whether the file is cut short
+  });
   const truncated = rows.length > CSV_MAX_ROWS;
   const lines = [CSV_COLUMNS.map(csvCell).join(","), ...rows.slice(0, CSV_MAX_ROWS).map((r) => toCsvRow(r, timezone).join(","))];
   const range = f.from || f.to ? `${f.from ?? "start"}-to-${f.to ?? localDateKey(new Date(), timezone)}` : localDateKey(new Date(), timezone);

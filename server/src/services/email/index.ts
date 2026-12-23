@@ -24,6 +24,7 @@ export interface EmailMessage {
   attachments?: EmailAttachment[];
 }
 
+/** Implement this to add another email service. */
 export interface EmailProvider {
   readonly name: string;
   send(message: EmailMessage): Promise<void>;

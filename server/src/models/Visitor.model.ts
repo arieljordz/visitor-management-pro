@@ -2,6 +2,7 @@
 // A person who visits. Email is optional and not unique (the same person may be
 // recorded twice, and walk-ins often give no email); see findOrCreateVisitor.
 import mongoose, { Document, Schema } from "mongoose";
+import { toJSONWithId } from "../utils/toJSON";
 import { IVisitor } from "../types/visitor.types";
 
 export interface IVisitorDocument extends Omit<IVisitor, "id" | "siteId">, Document {
@@ -60,14 +61,7 @@ const visitorSchema = new Schema<IVisitorDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id);
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: toJSONWithId(),
   },
 );
 

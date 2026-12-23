@@ -1,4 +1,5 @@
 // services/site.service.ts
+// The site (building) everything belongs to, and its time zone.
 import Site, { type ISiteDocument } from "../models/Site.model";
 import { AppError } from "../middleware/error.middleware";
 import type { AuthUser } from "../types/auth.types";
@@ -19,6 +20,10 @@ export const requireSiteId = (viewer: AuthUser): string => {
   return viewer.siteId;
 };
 
+/** The zone that decides what "today" means at the site. */
+export const siteTimezone = async (siteId: string): Promise<string> =>
+  (await Site.findById(siteId).select("timezone").lean())?.timezone ?? "UTC";
+
 /** Non-admins may read only their own site. */
 export const getSite = async (id: string, viewer: AuthUser): Promise<ISiteDocument> => {
   if (viewer.role !== "admin" && id !== viewer.siteId) throw notFound();
@@ -34,6 +39,7 @@ export interface UpdateSiteInput {
   badgeLabelSize?: BadgeLabelSize;
 }
 
+/** A new time zone moves where "today" starts for every list, report and the hourly job; stored times do not change. */
 export const updateSite = async (id: string, input: UpdateSiteInput): Promise<ISiteDocument> => {
   const site = await Site.findByIdAndUpdate(id, { $set: input }, { new: true, runValidators: true });
   if (!site) throw notFound();

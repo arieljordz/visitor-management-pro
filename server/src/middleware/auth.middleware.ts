@@ -12,7 +12,10 @@ const bearerToken = (req: AuthRequest): string | undefined => {
   return header?.startsWith("Bearer ") ? header.slice(7) : undefined;
 };
 
-// Protect routes: valid JWT, user exists, token not revoked, user active.
+/**
+ * Requires a valid access token and sets `req.user`. The user is read on every request, so
+ * deactivating someone or changing their role takes effect at once.
+ */
 export const protect = asyncHandler(async (req: AuthRequest, _res: Response, next: NextFunction) => {
   const token = bearerToken(req);
   if (!token) return next(new AppError("Access denied. No token provided", 401));
@@ -25,13 +28,13 @@ export const protect = asyncHandler(async (req: AuthRequest, _res: Response, nex
     return next(new AppError("Invalid access token", 401));
   }
 
-  const user = await User.findById(payload.id);
+  const user = await User.findById(payload.id).select("name email role siteId isActive tokenVersion").lean(); // on every request: read only what is needed
   if (!user) return next(new AppError("The user belonging to this token no longer exists", 401));
   if ((payload.tv ?? -1) !== user.tokenVersion) return next(new AppError("Your session has ended. Please sign in again", 401));
   if (!user.isActive) return next(accountDisabled());
 
   req.user = {
-    id: user.id,
+    id: String(user._id),
     role: user.role,
     name: user.name,
     email: user.email,
@@ -40,7 +43,7 @@ export const protect = asyncHandler(async (req: AuthRequest, _res: Response, nex
   next();
 });
 
-// Restrict to specific roles
+/** Allows only these roles; use after `protect`. Limiting hosts to their own data is up to the services. */
 export const restrictTo =
   (...roles: UserRole[]) =>
   (req: AuthRequest, _res: Response, next: NextFunction) => {

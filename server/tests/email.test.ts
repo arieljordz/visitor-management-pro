@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { envSchema } from "../src/config/env";
 import { ResendEmailProvider } from "../src/services/email/resend.provider";
-import { notify } from "../src/services/appointmentNotifications";
+import { notify } from "../src/services/notify";
 import { qrPng, qrTerminal } from "../src/utils/qr";
 import { generateQrToken } from "../src/services/visit.service";
 

@@ -1,4 +1,6 @@
 // services/auth.service.ts
+// Sign-in, tokens, password reset and invites. Access and refresh tokens carry the user's
+// tokenVersion; raising it revokes every token issued before.
 import jwt, { JwtPayload, SignOptions } from "jsonwebtoken";
 import { CookieOptions } from "express";
 import { env } from "../config/env";
@@ -19,11 +21,13 @@ export const REFRESH_COOKIE_PATH = "/api/auth";
 
 type TokenUser = Pick<IUserDocument, "id" | "tokenVersion">;
 
+/** Short-lived; the client keeps it in memory and sends it as a Bearer token. */
 export const signAccessToken = (user: TokenUser): string =>
   jwt.sign({ id: user.id, tv: user.tokenVersion ?? 0 }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
   });
 
+/** Long-lived; only ever sent as the httpOnly cookie, and signed with its own secret. */
 export const signRefreshToken = (user: TokenUser): string =>
   jwt.sign({ id: user.id, tv: user.tokenVersion ?? 0 }, env.JWT_REFRESH_SECRET, {
     expiresIn: env.JWT_REFRESH_EXPIRES_IN as SignOptions["expiresIn"],
@@ -56,6 +60,7 @@ export const clearRefreshCookies = (res: { clearCookie: (name: string, opts: Coo
 
 export const accountDisabled = () => new AppError("Your account has been deactivated. Contact an administrator.", 403);
 
+/** Checks email and password. An unknown email and a wrong password give the same error. */
 export const authenticate = async (email: string, password: string): Promise<IUserDocument> => {
   const user = await User.findOne({ email }).select("+password");
   if (!user || !(await user.comparePassword(password))) {
@@ -68,6 +73,7 @@ export const authenticate = async (email: string, password: string): Promise<IUs
   return user;
 };
 
+/** The user behind a refresh cookie, or 401 if it is missing, expired or revoked. */
 export const userFromRefreshToken = async (token: string | undefined): Promise<IUserDocument> => {
   const invalid = () => new AppError("Invalid or expired refresh token", 401);
   if (!token) throw new AppError("No refresh token provided", 401);
@@ -102,6 +108,7 @@ export const requestPasswordReset = async (email: string): Promise<void> => {
   );
 };
 
+/** Uses up a reset link and signs out every session. */
 export const resetPassword = async (rawToken: string, password: string): Promise<void> => {
   const token = await consumeToken(rawToken, "reset");
   if (!token) throw new AppError("This reset link is invalid or has expired", 400);
@@ -116,6 +123,7 @@ export const resetPassword = async (rawToken: string, password: string): Promise
 
 // ---------------- Invites ----------------
 
+/** Who an invite link is for, without using it up. */
 export const getInvite = async (rawToken: string) => {
   const token = await findValidToken(rawToken, "invite");
   const user = token ? await User.findById(token.userId) : null;
@@ -123,6 +131,7 @@ export const getInvite = async (rawToken: string) => {
   return { name: user.name, email: user.email, role: user.role, expiresAt: token.expiresAt };
 };
 
+/** Uses up an invite link: sets the password and confirms the email address. */
 export const acceptInvite = async (rawToken: string, password: string, name?: string): Promise<IUserDocument> => {
   const token = await consumeToken(rawToken, "invite");
   if (!token) throw new AppError("This invite link is invalid or has expired", 400);

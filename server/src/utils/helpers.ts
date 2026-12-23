@@ -32,3 +32,7 @@ export const buildPageMeta = (page: number, limit: number, total: number): PageM
 
 /** Escape user input before using it in a RegExp. */
 export const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The name to show for a visitor. Records from before `fullname` existed have only its parts. */
+export const visitorName = (v?: { fullname?: string; firstname?: string; lastname?: string } | null): string =>
+  v?.fullname || [v?.firstname, v?.lastname].filter(Boolean).join(" ");

@@ -1,28 +1,17 @@
 // services/appointmentNotifications.ts
 // Emails about appointments. Each function loads what it needs and sends one message.
-// Callers use `notify(...)`, which runs it in the background and only logs failures,
-// so a slow or broken email provider never delays or fails the request.
+// Callers wrap them in `notify(...)` (notify.ts), which runs them in the background.
 import Appointment from "../models/Appointment.model";
 import Site from "../models/Site.model";
 import User from "../models/User.model";
 import Visit from "../models/Visit.model";
 import Visitor from "../models/Visitor.model";
 import { env } from "../config/env";
-import { logger } from "../utils/logger";
+import { visitorName } from "../utils/helpers";
 import { formatInZone } from "../utils/timezone";
 import { qrPng, qrTerminal } from "../utils/qr";
 import { sendEmail } from "./email";
 import { appointmentDeclinedEmail, appointmentRequestEmail, visitCancelledEmail, visitInvitationEmail } from "./email/templates";
-
-/** Runs an email task in the background. Returns the promise so tests can await it. */
-export const notify = (label: string, task: () => Promise<void>): Promise<void> =>
-  task().catch((err: unknown) => {
-    // Ids and labels only: no names or addresses in logs.
-    logger.error("Notification failed", { label, error: (err as Error)?.message });
-  });
-
-const visitorName = (v: { fullname?: string; firstname: string; lastname: string }) =>
-  v.fullname || `${v.firstname} ${v.lastname}`;
 
 const loadAppointment = async (appointmentId: string) => {
   const appointment = await Appointment.findById(appointmentId);

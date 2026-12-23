@@ -8,14 +8,14 @@ import Visitor from "../models/Visitor.model";
 import User from "../models/User.model";
 import Site from "../models/Site.model";
 import { AppError } from "../middleware/error.middleware";
-import { escapeRegex } from "../utils/helpers";
+import { escapeRegex, visitorName } from "../utils/helpers";
 import { dayRangeInZone, formatInZone } from "../utils/timezone";
 import { qrDataUrl } from "../utils/qr";
 import type { AuthUser } from "../types/auth.types";
-import { requireSiteId } from "./site.service";
+import { requireSiteId, siteTimezone } from "./site.service";
 import { createVisit, transitionVisit } from "./visit.service";
 import { findOrCreateVisitor, type VisitorInput } from "./visitor.service";
-import { notify } from "./appointmentNotifications";
+import { notify } from "./notify";
 import { sendHostArrival } from "./frontDeskNotifications";
 
 const VISITOR_FIELDS = "firstname lastname fullname email phone company";
@@ -28,8 +28,6 @@ const findOneVisit = (filter: Record<string, unknown>) =>
   Visit.findOne(filter).populate("visitorId", VISITOR_FIELDS).populate("hostId", HOST_FIELDS);
 const findVisits = (filter: Record<string, unknown>) =>
   Visit.find(filter).populate("visitorId", VISITOR_FIELDS).populate("hostId", HOST_FIELDS);
-
-const siteTimezone = async (siteId: string) => (await Site.findById(siteId).select("timezone"))?.timezone ?? "UTC";
 
 const getPopulated = async (id: string, siteId: string) => {
   const visit = await findOneVisit({ _id: id, siteId: new Types.ObjectId(siteId) });
@@ -113,6 +111,7 @@ export const checkIn = async (id: string, viewer: AuthUser) => {
   return getPopulated(id, siteId);
 };
 
+/** Works on any day, so someone still on site after midnight can be checked out. */
 export const checkOut = async (id: string, viewer: AuthUser) => {
   const siteId = requireSiteId(viewer);
   await transitionVisit(id, "checked_out", { actorId: viewer.id, siteId });
@@ -190,7 +189,7 @@ export const badge = async (id: string, viewer: AuthUser) => {
     visitId: String(visit._id),
     status: visit.status,
     type: visit.type,
-    visitorName: visitor?.fullname || `${visitor?.firstname ?? ""} ${visitor?.lastname ?? ""}`.trim(),
+    visitorName: visitorName(visitor),
     company: visitor?.company ?? null,
     hostName: host?.name ?? null,
     purpose: visit.purpose,

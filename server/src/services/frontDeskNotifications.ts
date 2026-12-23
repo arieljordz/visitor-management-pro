@@ -5,6 +5,7 @@ import Site from "../models/Site.model";
 import User from "../models/User.model";
 import Visit from "../models/Visit.model";
 import Visitor from "../models/Visitor.model";
+import { visitorName } from "../utils/helpers";
 import { formatInZone } from "../utils/timezone";
 import { sendEmail } from "./email";
 import { hostArrivalEmail } from "./email/templates";
@@ -23,7 +24,7 @@ export const sendHostArrival = async (visitId: string) => {
     hostArrivalEmail({
       to: host.email,
       hostName: host.name,
-      visitorName: visitor.fullname || `${visitor.firstname} ${visitor.lastname}`,
+      visitorName: visitorName(visitor),
       company: visitor.company,
       purpose: visit.purpose,
       siteName: site.name,

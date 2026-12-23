@@ -1,4 +1,6 @@
 // services/user.service.ts
+// Accounts: admin management and the signed-in user's own profile. Users are deactivated,
+// never deleted, because visits and appointments refer to them.
 import Appointment from "../models/Appointment.model";
 import Visit from "../models/Visit.model";
 import User, { IUserDocument } from "../models/User.model";
@@ -22,6 +24,7 @@ export const toAdminDto = (user: IUserDocument) => ({ ...user.toJSON(), invitePe
 const notFound = () => new AppError("User not found", 404);
 const emailInUse = () => new AppError("Email already in use", 409, [{ field: "email", message: "Already in use" }]);
 
+/** Admins see everyone; receptionists only active hosts, for the host picker. */
 export const listUsers = async (q: UserListQuery, viewer: AuthUser) => {
   const filter: Record<string, unknown> = {};
 
@@ -57,6 +60,7 @@ export const listUsers = async (q: UserListQuery, viewer: AuthUser) => {
   return { items, meta: buildPageMeta(q.page, q.limit, total) };
 };
 
+/** Loads the password hash too (needed for `invitePending`); toJSON always removes it. */
 export const getUser = async (id: string): Promise<IUserDocument> => {
   const user = await User.findById(id).select("+password");
   if (!user) throw notFound();
@@ -77,6 +81,7 @@ const sendInvite = async (user: IUserDocument, invitedBy: string) => {
   );
 };
 
+/** Creates the account without a password and emails a link to set one. */
 export const inviteUser = async (input: { name: string; email: string; role: UserRole }, admin: AuthUser) => {
   if (await User.exists({ email: input.email })) throw emailInUse();
   const siteId = requireSiteId(admin);
@@ -85,6 +90,7 @@ export const inviteUser = async (input: { name: string; email: string; role: Use
   return user;
 };
 
+/** Sends a new link; the previous one stops working. */
 export const resendInvite = async (id: string, admin: AuthUser) => {
   const user = await getUser(id);
   if (!user.isActive) throw new AppError("Reactivate this user before resending the invite", 400);
@@ -100,6 +106,7 @@ const assertNotLastAdmin = async (user: IUserDocument) => {
   if (otherAdmins === 0) throw new AppError("There must be at least one active admin", 400);
 };
 
+/** Admin edit of name, email and role, with the last-admin guards. */
 export const updateUser = async (
   id: string,
   input: Partial<{ name: string; email: string; role: UserRole }>,
@@ -146,6 +153,7 @@ export const setUserStatus = async (id: string, isActive: boolean, admin: AuthUs
 
 // ---------------- Current user ----------------
 
+/** A user's own name and avatar. Email and role are for admins to change. */
 export const updateMe = async (userId: string, input: Partial<{ name: string; avatar: string }>) => {
   const user = await getUser(userId);
   user.set(input);
@@ -168,6 +176,7 @@ export const changeMyPassword = async (userId: string, currentPassword: string, 
   return user;
 };
 
+/** Totals by role and status. */
 export const userStats = async () => {
   const [overview] = await User.aggregate([
     {

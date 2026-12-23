@@ -1,5 +1,6 @@
 // models/User.model.ts
 import mongoose, { Document, Schema } from "mongoose";
+import { toJSONWithId } from "../utils/toJSON";
 import bcrypt from "bcryptjs";
 import { IUser, USER_ROLES } from "../types/user.types";
 
@@ -67,16 +68,7 @@ const userSchema = new Schema<IUserDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      transform: function (_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id);
-        delete ret._id;
-        delete ret.password;
-        delete ret.tokenVersion;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: toJSONWithId("password", "tokenVersion"),
   },
 );
 

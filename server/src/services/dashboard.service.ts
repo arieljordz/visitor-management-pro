@@ -4,17 +4,17 @@
 import { Types } from "mongoose";
 import Visit from "../models/Visit.model";
 import Appointment from "../models/Appointment.model";
-import Site from "../models/Site.model";
 import type { AuthUser } from "../types/auth.types";
 import { dayRangeInZone, startOfWeekInZone } from "../utils/timezone";
-import { requireSiteId } from "./site.service";
+import { requireSiteId, siteTimezone } from "./site.service";
 
 const VISITOR_FIELDS = "firstname lastname fullname company";
 const LIST_SIZE = 10;
 
+/** `now` is a parameter so tests can fix the clock. */
 export const dashboardSummary = async (viewer: AuthUser, now: Date = new Date()) => {
   const siteId = requireSiteId(viewer);
-  const timezone = (await Site.findById(siteId).select("timezone"))?.timezone ?? "UTC";
+  const timezone = await siteTimezone(siteId);
   const { start: todayStart, end: todayEnd } = dayRangeInZone(now, timezone);
   const weekStart = startOfWeekInZone(now, timezone);
 

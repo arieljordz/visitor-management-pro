@@ -30,6 +30,7 @@ const searchFilter = (term?: string) => {
 
 const inSite = (siteId: string) => ({ siteId: new Types.ObjectId(siteId) });
 
+/** One page of the site's visitors, searched over name, email, phone and company. */
 export const listVisitors = async (q: ListQuery, siteId: string) => {
   const filter = { ...inSite(siteId), ...searchFilter(q.search ?? q.q) };
   const [total, docs] = await Promise.all([
@@ -42,17 +43,20 @@ export const listVisitors = async (q: ListQuery, siteId: string) => {
   return { items: docs.map((d) => d.toJSON()), meta: buildPageMeta(q.page, q.limit, total) };
 };
 
+/** 404 when the visitor belongs to another site. */
 export const getVisitor = async (id: string, siteId: string): Promise<IVisitorDocument> => {
   const visitor = await Visitor.findOne({ _id: id, ...inSite(siteId) });
   if (!visitor) throw notFound();
   return visitor;
 };
 
+/** Always adds a new record. Booking and walk-ins use `findOrCreateVisitor` instead. */
 export const createVisitor = async (input: VisitorInput, siteId: string) => Visitor.create({ ...input, siteId });
 
 /** A null field (an emptied input) removes the stored value. */
 export type VisitorUpdate = { [K in keyof VisitorInput]?: VisitorInput[K] | null };
 
+/** Changes only the fields given. */
 export const updateVisitor = async (id: string, input: VisitorUpdate, siteId: string) => {
   const visitor = await getVisitor(id, siteId);
   for (const [key, value] of Object.entries(input)) visitor.set(key, value === null ? undefined : value);
@@ -112,6 +116,7 @@ export const findOrCreateVisitor = async (
   return { visitor: match, created: false };
 };
 
+/** Counts for the Visitors page. "This week" is the last 7 days. */
 export const visitorStats = async (siteId: string) => {
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [overview] = await Visitor.aggregate([

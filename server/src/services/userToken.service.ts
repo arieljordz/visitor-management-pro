@@ -5,11 +5,13 @@ import crypto from "crypto";
 import { Types } from "mongoose";
 import UserToken, { IUserTokenDocument, UserTokenType } from "../models/UserToken.model";
 
+/** How long each kind of link works, in ms. */
 export const TOKEN_TTL: Record<UserTokenType, number> = {
   invite: 72 * 60 * 60 * 1000, // 72 hours
   reset: 60 * 60 * 1000, // 1 hour
 };
 
+/** What is stored and looked up, so a leaked database holds no working links. */
 export const hashToken = (raw: string) => crypto.createHash("sha256").update(raw).digest("hex");
 
 /** Issues a new token and invalidates any earlier unused one of the same type for the user. */

@@ -9,6 +9,7 @@ export const maskEmail = (email: string) => {
   return `${local.slice(0, 1)}***@${domain}`;
 };
 
+/** Development and tests: prints instead of sending. */
 export class ConsoleEmailProvider implements EmailProvider {
   readonly name = "console";
 

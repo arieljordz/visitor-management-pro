@@ -1,5 +1,6 @@
 // models/Site.model.ts
 import mongoose, { Document, Schema } from "mongoose";
+import { toJSONWithId } from "../utils/toJSON";
 import { BADGE_LABEL_SIZES, type ISite } from "../types/site.types";
 import { isValidTimeZone } from "../utils/timezone";
 
@@ -19,14 +20,7 @@ const siteSchema = new Schema<ISiteDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id);
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: toJSONWithId(),
   },
 );
 

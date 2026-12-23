@@ -1,5 +1,6 @@
 // models/Appointment.model.ts
 import mongoose, { Document, Schema } from "mongoose";
+import { toJSONWithId } from "../utils/toJSON";
 import { IAppointment } from "../types/appointment.types";
 import { APPOINTMENT_STATUSES } from "../utils/transitions";
 
@@ -36,14 +37,7 @@ const appointmentSchema = new Schema<IAppointmentDocument>(
   },
   {
     timestamps: true,
-    toJSON: {
-      transform(_doc, ret: Record<string, unknown>) {
-        ret.id = String(ret._id);
-        delete ret._id;
-        delete ret.__v;
-        return ret;
-      },
-    },
+    toJSON: toJSONWithId(),
   },
 );
 

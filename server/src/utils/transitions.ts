@@ -9,6 +9,7 @@ export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export const VISIT_STATUSES = ["expected", "checked_in", "checked_out", "no_show", "cancelled"] as const;
 export type VisitStatus = (typeof VISIT_STATUSES)[number];
 
+/** From each status, where an appointment may go next. */
 export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
   pending: ["approved", "declined"],
   approved: ["cancelled"],
@@ -16,6 +17,7 @@ export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly Appoint
   cancelled: [],
 };
 
+/** From each status, where a visit may go next. */
 export const VISIT_TRANSITIONS: Record<VisitStatus, readonly VisitStatus[]> = {
   expected: ["checked_in", "no_show", "cancelled"],
   checked_in: ["checked_out"],
@@ -27,6 +29,7 @@ export const VISIT_TRANSITIONS: Record<VisitStatus, readonly VisitStatus[]> = {
 export const canTransition = <S extends string>(map: Record<S, readonly S[]>, from: S, to: S): boolean =>
   map[from]?.includes(to) ?? false;
 
+/** Throws a 409 when the change is not allowed. */
 export const assertTransition = <S extends string>(
   kind: "appointment" | "visit",
   map: Record<S, readonly S[]>,

@@ -9,6 +9,7 @@ export const objectId = z
 
 export const idParams = z.object({ id: objectId });
 
+/** Lowercased, so the same address always matches. */
 export const email = z.string().trim().toLowerCase().email("Please provide a valid email address");
 
 /** ?page=&limit=&search=&sortColumn=&sortOrder= with a per-resource sort whitelist. */

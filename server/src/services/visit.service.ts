@@ -1,6 +1,7 @@
 // services/visit.service.ts
-// Creating visits and changing their status. Routes arrive in Phases 4–5; this layer
-// already enforces the transition rules so every caller goes through them.
+// Creating visits and changing their status. Every change goes through here, so the rules
+// (utils/transitions.ts, one open visit per visitor) hold whoever the caller is. The hourly
+// job is the exception: it closes old visits in bulk (jobs/nightly.ts).
 import crypto from "crypto";
 import { Types, type ClientSession } from "mongoose";
 import Visit, { type IVisitDocument, type VisitType } from "../models/Visit.model";
@@ -65,7 +66,7 @@ export interface TransitionOptions {
   actorId?: string;
   /** Limit the lookup to one site. */
   siteId?: string | null;
-  /** Set by the nightly job (Phase 6) when it closes a visit nobody checked out. */
+  /** Marks a check-out nobody made by hand. */
   auto?: boolean;
   at?: Date;
   /** Makes the change part of the caller's transaction. */
