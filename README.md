@@ -17,6 +17,9 @@ Pre-registration, front-desk check-in/out, host arrival notifications, printable
 
 Demo sign-ins created by `npm run seed` (local only, never production): `admin@vmp.local` (admin), `reception@vmp.local` (receptionist), `host1@vmp.local` and `host2@vmp.local` (host). Password for all four: `Demo12345`.
 
+## Install as an app
+Open the deployed site over HTTPS, sign in, and choose **Install app** in the account menu (Chrome, Edge, Android). On iPhone or iPad, use Share → **Add to Home Screen**. The app needs a connection for signing in and for all data.
+
 ## Deploy
 
 Production: the web app on a **Render static site** (`client/`, https://visitor-management-pro-app.onrender.com), the API on a **Render web service** (`server/`, https://visitor-management-pro.onrender.com), data on **MongoDB Atlas**, email through **Resend**. The browser only talks to the static site; its `/api/*` rewrite forwards to the API, so the refresh cookie is first-party.

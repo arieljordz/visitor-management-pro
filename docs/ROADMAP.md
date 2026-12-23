@@ -236,6 +236,20 @@ Same folders, URLs and response formats.
 - With 5,000 visits in a test database, the default Reports page took 63 ms instead of about 5,200 ms (on a busy computer; the ratio matters more than the numbers). Searching, or sorting by visitor, company or host, still joins every matching record.
 - Still true: arrival emails go to a deactivated host until their visits are cancelled.
 
+## Phase 11 — Installable app (PWA)
+- [x] Web app manifest and icons (192, 512, maskable, Apple)
+- [x] Service worker for the app's own files; nothing from `/api` is cached
+- [x] "Update" toast after a deploy instead of an automatic reload
+- [x] "Install app" in the account menu, with instructions on iPhone and iPad
+- [ ] Install from the production address on a computer and a phone
+
+**Acceptance:** the app installs from the production address, opens in its own window, and picks up a new deploy through the toast.
+
+**Notes (Phase 11, 2026-12-23):**
+- Checked in a browser on a local production build with a fake session: service worker active, no `/api` entries in its cache, update toast and reload, install menu item (with a simulated browser offer), and opening with the server stopped.
+- Toasts are now hidden in print, so the update notice cannot land on a badge.
+- Tests: client 83. Lint: client 19 errors, all older. Build passes.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)

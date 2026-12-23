@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, LogOut, Menu, Settings, UserCircle } from "lucide-react";
+import { Building2, Download, LogOut, Menu, Settings, UserCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebar } from "@/contexts/SidebarContext";
+import { useInstallApp } from "@/hooks/useInstallApp";
 import ThemeToggle from "@/components/common/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +20,7 @@ const Header: React.FC = () => {
   const { logout, user } = useAuth();
   const { toggle, isMobile, expanded } = useSidebar();
   const navigate = useNavigate();
+  const { canInstall, install } = useInstallApp();
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -73,6 +75,12 @@ const Header: React.FC = () => {
                 <Settings className="mr-2 h-4 w-4" />
                 Settings
               </DropdownMenuItem>
+              {canInstall && (
+                <DropdownMenuItem className="min-h-11 md:min-h-0" onClick={install}>
+                  <Download className="mr-2 h-4 w-4" />
+                  Install app
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="min-h-11 text-destructive md:min-h-0"
