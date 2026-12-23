@@ -199,6 +199,24 @@ Done ahead of Phase 7's remaining items, which are all account/ops work and do n
 - The badge preview scaling has unit tests (`FitToWidth`). It was not seen on a real badge, because no visit was on site, and print output was not re-checked on a printer. Print styles are unchanged, and the transform is screen-only (`print:[transform:none]`).
 - Tests: client 72 (adds the shell, dialog sheet, pagination, `AdminTable`, appointment card, Reports filter sheet and `FitToWidth`). Lint: client 21 errors, all older `any`s (unchanged). Build passes.
 
+## Phase 9 — Neon blue redesign
+Same features, routes and API; new look and page layouts.
+- [x] Theme: navy/white tokens with blue and cyan accents, dark by default, bundled fonts, recoloured app icon
+- [x] Shell: bottom tab bar per role on phones; sidebar and icon rail restyled
+- [x] Shared pieces: one status colour map, `StatStrip`, `InitialsTile`; Font Awesome and unused template components removed
+- [x] Dashboard "On site now" panel, Front Desk scan box and rows, split-screen signed-out pages
+- [x] Users as cards on phones
+- [x] Checked in the browser at 360, 390, 768, 1024, 1280, 1440 and 2560 px and in phone landscape, dark and light
+
+**Acceptance:** no page scrolls sideways from 360 to 2560 px, text contrast is at least 4.5:1 in both themes, and the printed badge is unchanged.
+
+**Notes (Phase 9, 2026-12-23):**
+- Checked against a throwaway in-memory MongoDB seeded with demo data: check-in with badge, approval, and the admin and host views. A script measured every signed-in page at each size in both themes for sideways scrolling, contrast and touch size.
+- The Appointments and Visitors pages used to show hard-coded zeros for "Active" and "Inactive". Appointments now shows real totals; Visitors shows its total in the list title.
+- One check-in on the demo server took 30 s to answer. It did not happen again in later timings (20–190 ms), and the cause was not found. The server code is unchanged in this phase.
+- Not checked: a real printer, the camera scanner, and physical phones.
+- Tests: client 73. Lint: client 19 errors, all older. Build passes.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)
