@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { ZodTypeAny, ZodError } from "zod";
 import { AppError } from "./error.middleware";
 
+/** A route's schemas, by the part of the request they check. The API reference reads them too. */
 export interface RequestSchemas {
   body?: ZodTypeAny;
   query?: ZodTypeAny;

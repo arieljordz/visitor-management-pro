@@ -22,6 +22,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^7.3.4",
     "bcryptjs": "^3.0.2",
     "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",
@@ -34,6 +35,7 @@
     "mongoose": "^8.18.0",
     "node-cron": "3.0.3",
     "qrcode": "^1.5.4",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -49,6 +51,7 @@
     "@types/node-cron": "3.0.11",
     "@types/qrcode": "^1.5.5",
     "@types/supertest": "^6.0.3",
+    "@types/swagger-ui-express": "^4.1.8",
     "@typescript-eslint/eslint-plugin": "^8.42.0",
     "@typescript-eslint/parser": "^8.42.0",
     "concurrently": "^9.2.1",

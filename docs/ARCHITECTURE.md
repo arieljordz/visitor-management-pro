@@ -72,6 +72,9 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 
 - Express 5, helmet, cors (allow-list from `CLIENT_URLS`, comma-separated), **cookie-parser**, compression, **express-rate-limit** on `/api/auth/*`.
 - Layering: `routes → middleware (auth, role, validate) → controllers (thin) → services (business logic) → models`.
+- Shared pieces, so a rule is written once: `utils/personLookups.ts` (paged lists joined with visitor and host), `utils/transaction.ts` (`inTransaction`), `services/notify.ts` (background emails), `siteTimezone`/`requireSiteId` in `site.service.ts`, `utils/toJSON.ts`, `utils/transitions.ts`.
+- **Transactions:** an approved appointment and its visit are created, edited, cancelled and deleted together through `inTransaction`. MongoDB must therefore be a replica set (Atlas is; see the README for a local one). Emails are sent after the transaction.
+- **API reference:** `/api/docs` (Swagger UI) and `/api/docs/openapi.json`, not in production. `src/docs/openapi.ts` lists the endpoints and takes the request fields from the zod schemas; `tests/docs.test.ts` fails when a route is missing from it.
 - Validation: **zod** schemas per endpoint via a `validate(schema)` middleware. (Replace express-validator when touching a route.)
 - Errors: one error handler returning `{ success: false, message, errors? }`. Successful responses are `{ success: true, data, meta? }`.
 - Pagination: `?page=&limit=` → `meta: { page, limit, total, totalPages }` (one field name everywhere; the client reads `meta.total`). Lists return the array as `data`; list endpoints also take `search` (or `q`), `sortColumn` (whitelisted per resource) and `sortOrder=asc|desc`. Single resources return the object as `data`; auth endpoints return `data: { accessToken?, user }`.
@@ -81,7 +84,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 - Logging: `src/utils/logger.ts` (pino or console wrapper); no `console.log` of env or tokens.
 - Jobs: `node-cron` in-process, started from `server.ts` (not in tests). `src/jobs/nightly.ts` runs hourly at :05 and once at startup; for each site, in its own time zone, it checks out visits still `checked_in` from an earlier day (`checkOutAt` = the local midnight ending their check-in day, `checkedOutBy = null`, `autoCheckedOut = true`) and turns visits still `expected` from an earlier day into `no_show`. Hourly rather than at one fixed hour, so every zone's day closes within the hour after its midnight and a missed run is caught up; running it again changes nothing. `runNightly(now)` takes the clock as a parameter for tests.
 - Health: `GET /api/health` → `{ ok: true }`.
-- Tests: Vitest + Supertest + `mongodb-memory-server`.
+- Tests: Vitest + Supertest + `mongodb-memory-server` (a one-member replica set).
 
 **Env** (local `server/.env`, production `server/.env.production` imported into Render; both gitignored):
 `NODE_ENV, PORT, TRUST_PROXY, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
@@ -115,7 +118,7 @@ All models have `timestamps`. `siteId` refs are required where shown; the seed c
 
 **Appointment**: `visitorId → Visitor`, `hostId → User`, `createdBy → User`, `siteId → Site`, `purpose`, `scheduledAt` (Date, UTC), `status` enum `pending|approved|declined|cancelled`, `decidedAt?`, `decidedBy?`, `declineReason?` (max 300).
 
-**Visit**: `visitorId → Visitor`, `hostId → User`, `appointmentId? → Appointment`, `siteId → Site`, `purpose`, `type` enum `pre_registered|walk_in`, `status` enum `expected|checked_in|checked_out|no_show|cancelled`, `expectedAt?`, `checkInAt?`, `checkOutAt?`, `checkedInBy? → User`, `checkedOutBy? → User`, `autoCheckedOut` (bool), `qrToken` (random, unique, indexed). Indexes: `{siteId, status}`, `{siteId, checkInAt}`, `{hostId, expectedAt}`.
+**Visit**: `visitorId → Visitor`, `hostId → User`, `appointmentId? → Appointment`, `siteId → Site`, `purpose`, `type` enum `pre_registered|walk_in`, `status` enum `expected|checked_in|checked_out|no_show|cancelled`, `expectedAt?`, `checkInAt?`, `checkOutAt?`, `checkedInBy? → User`, `checkedOutBy? → User`, `autoCheckedOut` (bool), `qrToken` (random, unique, indexed). Indexes: `{siteId, status, expectedAt}`, `{siteId, checkInAt}`, `{hostId, expectedAt}`, `{visitorId}`, `{appointmentId}`, and the unique `one_open_visit_per_visitor` on `{siteId, visitorId}` where `status = checked_in`. The API creates missing indexes at startup and logs an error if the visit ones cannot be built.
 
 ### Status transitions
 ```
@@ -130,9 +133,10 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 
 **Appointment lifecycle (appointment.service):**
 - **Create.** Booking for yourself (`hostId` = current user) is approved at once. That is the default, and the only option for hosts. A booking for another host starts `pending` and emails that host (`appointmentRequest`, linking to `/appointments?view=requests`).
+- **Dates.** Booking for, or moving to, a day before today (site time) is a `400`; earlier today is allowed. A pending request whose day has passed can be declined or given a new date, but approving it is a `409`.
 - **Approve** creates `Visit(expected, pre_registered)` with `expectedAt = scheduledAt` and the `appointmentId`. It then emails the visitor their QR (`visitInvitation`), unless the visitor has no email.
 - **Decline** stores the optional reason and emails whoever booked it (`appointmentDeclined`), unless they declined it themselves.
-- **Cancel** (approved only) also cancels the expected visit. Once the visit is checked in or later, cancel is refused with `409`.
+- **Cancel** (approved only) also cancels the expected visit and emails the visitor (`visitCancelled`), unless they have no email. Once the visit is checked in or later, cancel is refused with `409`.
 - **Edit** (`PUT`) never changes status. An approved appointment cannot change host (`409`: cancel and rebook). Its expected visit follows edits to the visitor, purpose and time, and the invitation is re-sent when the visitor or time changes.
 - **Delete** (admin) also removes an untouched visit. It is refused with `409` when the visit has history.
 
@@ -143,7 +147,8 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 **Front desk (frontDesk.service):**
 - **Lookup.** An exact `qrToken` match finds a visit in any status, so scanning a checked-in visitor's badge offers check-out. Otherwise the text is matched against visitor name, email, phone and company. It returns today's expected visits and everyone on site, plus matching visitors without such a visit, who can be started as a walk-in.
 - **Walk-in** finds or creates the visitor and creates `Visit(walk_in, checked_in)`. It is refused with `409` if that visitor is already checked in at the site.
-- **Check-in** (pre-registered or walk-in) emails the host (`hostArrival`) in the background.
+- **Check-in** (pre-registered or walk-in) emails the host (`hostArrival`) in the background. A pre-registered visit can only be checked in on its own day (site time); on another day it is a `409` naming the date, and the visitor can be recorded as a walk-in.
+- **One open visit per visitor.** Nobody can be checked in twice at a site, by appointment or walk-in. The unique index above enforces it, so it also holds for simultaneous requests (`409`).
 - **Badge** data exists only while the visit is `expected` or `checked_in`. It carries the name, company, host, date, site name, label size and the QR as a data URL, and no contact details.
 
 ## 6. API (all under `/api`)
@@ -155,14 +160,14 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 | `POST /auth/forgot-password` · `POST /auth/reset-password` | public | always 200 on forgot |
 | `GET /auth/invite/:token` · `POST /auth/accept-invite` | public | validate token, then set password |
 | `GET/PATCH /users/me` · `PATCH /users/me/password` | auth | |
-| `GET /users` · `GET /users/stats` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (active hosts, id/name/email only). Users are deactivated, never deleted: there is no `PUT` or `DELETE /users/:id` |
-| `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` · `GET /visitors/stats` | admin, receptionist | `?search=`; only `firstname` and `lastname` are required; stats are `totalVisitors`, `totalCompanies`, `newThisWeek` |
+| `GET /users` · `GET /users/stats` · `POST /users/invite` · `GET/PATCH /users/:id` · `PATCH /users/:id/status` · `POST /users/:id/resend-invite` | admin | `GET /users?role=host` is also allowed for receptionists (active hosts, id/name/email only). Users are deactivated, never deleted: there is no `PUT` or `DELETE /users/:id`. Deactivating returns `meta: {upcomingVisits, pendingRequests}`, what the host still has open |
+| `GET/POST /visitors` · `GET/PUT/DELETE /visitors/:id` · `GET /visitors/stats` | admin, receptionist | `?search=`; only `firstname` and `lastname` are required; stats are `totalVisitors`, `totalCompanies`, `newThisWeek`. `DELETE` is a `409` while the visitor has appointments or visits |
 | `GET/POST /appointments` · `GET/PUT /appointments/:id` | all (scoped) | Hosts see and create their own only. List filters: `?status=`, `?hostId=`. Create takes either `{visitorId}` or `{visitor: {firstname, lastname, email?, phone?, company?, …}}` (find-or-create, see above), plus `hostId?`, `purpose` and `scheduledAt` (ISO date-time, UTC). `PUT` accepts only `visitorId`, `hostId`, `purpose`, `scheduledAt`. `GET /appointments/stats` is admin/receptionist; `DELETE` is admin-only |
 | `POST /appointments/:id/approve` · `/decline` · `/cancel` | host (own), admin | Receptionists get `403`; another host gets `404`. `/decline` takes an optional `{reason}` (max 300). An invalid transition is a `409` with `errors[0].field = "status"` |
 | `GET /visits` | admin, receptionist; host (own) | Visit history for `/reports`. Filters: `from`, `to` (site-local `YYYY-MM-DD`, inclusive; `400` if `from > to`), `hostId` (ignored for hosts, who always get their own), `status`, `q` (visitor name, email, phone or company, host name, purpose). A visit's date is `checkInAt ?? expectedAt ?? createdAt`. Sort: `date` (default), `visitor`, `company`, `host`, `status`, `checkInAt`, `checkOutAt`. Paginated; visitor and host filled in; no `qrToken` |
 | `GET /visits/on-site` · `GET /visits/expected-today` | admin, receptionist | On site: everyone `checked_in`, newest first. Expected today: `expected` visits in the site's day, earliest first. Both return visits with the visitor and host filled in |
 | `POST /visits/lookup` | admin, receptionist | Body `{q}` (1–200 chars). It is a `POST`, not `GET ?q=`, so tokens and names stay out of URLs and access logs. Returns `{match: "token" \| "search", visits, visitors}` (see Front desk above) |
-| `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | Follows the transitions; stamps `checkInAt/checkedInBy` or `checkOutAt/checkedOutBy`. An invalid move, or a second simultaneous one, is a `409` |
+| `POST /visits/:id/check-in` · `POST /visits/:id/check-out` | admin, receptionist | Follows the transitions; stamps `checkInAt/checkedInBy` or `checkOutAt/checkedOutBy`. An invalid move, a second simultaneous one, a check-in on the wrong day or of someone already on site is a `409` |
 | `POST /visits/walk-in` | admin, receptionist | Body: `{visitorId}` or `{visitor: {…}}`, plus `hostId` and `purpose`. Returns `201`. `409` if the visitor is already on site |
 | `GET /visits/:id/badge` | admin, receptionist | `{visitorName, company, hostName, purpose, date, siteName, timezone, labelSize, qr, status, type, visitId}`. `409` unless the visit is expected or checked in |
 | `GET /visits/export.csv` | admin, receptionist | Same filters and sort as `GET /visits`, no paging (up to 50,000 rows; `X-Truncated: true` beyond). Columns: Date, Visitor, Company, Email, Phone, Host, Purpose, Type, Status, Expected, Checked in, Checked out, Minutes on site, Auto check-out. For Excel: UTF-8 with a BOM, CRLF line ends, RFC 4180 quoting, times as `YYYY-MM-DD HH:mm` in the site's zone, and a leading `'` on any cell starting with `= + - @` (so a phone like `+63…` shows as `'+63…`; this blocks formula injection). `Content-Disposition: attachment; filename="visits-<from>-to-<to>.csv"` (dates only) and `X-Row-Count`; CORS exposes both. The client fetches it with the Bearer token (`api.download`) and saves the Blob |
@@ -175,9 +180,9 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 - `ConsoleEmailProvider` (dev): prints the message with the recipient masked, lists attachments and draws the QR as text. It is silent in tests.
 - `ResendEmailProvider` (production): plain `fetch` to `POST https://api.resend.com/emails` with a 10 s timeout. A non-2xx response throws; the error is logged and never shown to the user. `EMAIL_PROVIDER=resend` requires `RESEND_API_KEY` and `EMAIL_FROM` (a sender on a domain verified in Resend); without them the API refuses to start.
 
-Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. Appointment emails go through `services/appointmentNotifications.ts`, whose `notify(label, task)` runs them in the background and logs only the label and the error. Recipients:
+Selected by `EMAIL_PROVIDER`. Templates live in `src/services/email/templates/`: `invite`, `resetPassword`, `visitInvitation` (with the QR as an inline image or attachment), `hostArrival`, `visitCancelled`, `appointmentRequest`, `appointmentDeclined`. Sending is fire-and-forget with error logging; failures never fail the request. Appointment emails are in `services/appointmentNotifications.ts`; `notify(label, task)` (`services/notify.ts`) runs them in the background and logs only the label and the error. Recipients:
 - `appointmentRequest`: the host;
-- `visitInvitation`: the visitor;
+- `visitInvitation` and `visitCancelled`: the visitor;
 - `appointmentDeclined`: whoever booked it;
 - `hostArrival`: the host, on check-in (says "as a walk-in" for walk-ins). Sent from `services/frontDeskNotifications.ts`.
 

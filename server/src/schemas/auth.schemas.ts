@@ -1,3 +1,5 @@
+// schemas/auth.schemas.ts
+// Request rules for /api/auth, and the password rule used everywhere.
 import { z } from "zod";
 import { email } from "../utils/validators";
 

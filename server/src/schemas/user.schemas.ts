@@ -1,3 +1,5 @@
+// schemas/user.schemas.ts
+// Request rules for /api/users.
 import { z } from "zod";
 import { email, idParams, listQuery } from "../utils/validators";
 import { strongPassword } from "./auth.schemas";

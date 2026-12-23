@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Router } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import compression from "compression";
@@ -36,6 +36,15 @@ app.use(cookieParser());
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ ok: true });
 });
+
+// Interactive API reference. Not mounted in production, and only loaded on the first visit.
+if (!env.isProduction) {
+  let docs: Promise<Router> | undefined;
+  app.use("/api/docs", async (req, res, next) => {
+    docs ??= import("./docs").then((m) => m.createDocsRouter());
+    (await docs)(req, res, next);
+  });
+}
 
 app.use("/api", routes);
 

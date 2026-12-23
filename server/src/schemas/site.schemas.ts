@@ -1,3 +1,5 @@
+// schemas/site.schemas.ts
+// Request rules for /api/sites.
 import { z } from "zod";
 import { idParams } from "../utils/validators";
 import { BADGE_LABEL_SIZES } from "../types/site.types";

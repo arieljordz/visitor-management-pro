@@ -1,3 +1,5 @@
+// schemas/appointment.schemas.ts
+// Request rules for /api/appointments.
 import { z } from "zod";
 import { idParams, listQuery, objectId } from "../utils/validators";
 import { APPOINTMENT_STATUSES } from "../utils/transitions";

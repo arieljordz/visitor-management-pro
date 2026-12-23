@@ -217,6 +217,25 @@ Same features, routes and API; new look and page layouts.
 - Not checked: a real printer, the camera scanner, and physical phones.
 - Tests: client 73. Lint: client 19 errors, all older. Build passes.
 
+## Phase 10 — Backend hardening and API reference
+Same folders, URLs and response formats.
+- [x] One open visit per visitor, enforced by a unique index
+- [x] Check-in only on the visit's own day; no booking or approving past days (site time)
+- [x] Appointment and visit saved together (transactions)
+- [x] Visitor emailed when an approved visit is cancelled
+- [x] Visitors with appointments or visits cannot be deleted; deactivating a host reports what they have open
+- [x] Lists join visitor and host only for the page shown; date filters use indexes
+- [x] Repeated code moved to shared helpers; comments on services, middleware, models and schemas
+- [x] API reference at `/api/docs` outside production, checked against the real routes by a test
+
+**Acceptance:** each rule has a test in `server/tests/safeguards.test.ts`, and every route is in the API reference.
+
+**Notes (Phase 10, 2026-12-23):**
+- Read-only check of the live data first: no visitor checked in twice, no visits or appointments without a visitor, so the new index can be built. Two pending appointments were more than a day old; they can only be declined or given a new date.
+- The indexes are created the first time the new server connects to a database, which includes a local server pointed at production.
+- With 5,000 visits in a test database, the default Reports page took 63 ms instead of about 5,200 ms (on a busy computer; the ratio matters more than the numbers). Searching, or sorting by visitor, company or host, still joins every matching record.
+- Still true: arrival emails go to a deactivated host until their visits are cancelled.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)

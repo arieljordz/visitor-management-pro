@@ -1,3 +1,5 @@
+// schemas/visit.schemas.ts
+// Request rules for /api/visits: front desk and history.
 import { z } from "zod";
 import { idParams, listQuery, objectId } from "../utils/validators";
 import { VISIT_STATUSES } from "../utils/transitions";

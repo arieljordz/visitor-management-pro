@@ -3,12 +3,13 @@ import { Request, Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import { logger } from "../utils/logger";
 
+/** `field` is the input it belongs to, so a form can show the message beside it. */
 export interface FieldError {
   field: string;
   message: string;
 }
 
-// Custom Error Class
+/** Throw this for anything the caller should be told. Any other error becomes a plain 500. */
 export class AppError extends Error {
   public statusCode: number;
   public isOperational: boolean;
@@ -65,7 +66,7 @@ const normalise = (err: any): AppError => {
   return unknown;
 };
 
-// Main Error Handling Middleware
+/** Last middleware: turns every error into `{ success: false, message, errors? }` and logs the 500s. */
 const errorHandler = (err: any, req: Request, res: Response, _next: NextFunction): void => {
   const error = normalise(err);
 
@@ -90,7 +91,7 @@ const notFound = (req: Request, _res: Response, next: NextFunction): void => {
   next(new AppError(`Not found - ${req.method} ${req.path}`, 404));
 };
 
-// Async Error Handler Wrapper
+/** Wraps a handler so a rejected promise reaches the error handler. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const asyncHandler =
   (fn: (req: any, res: Response, next: NextFunction) => unknown) =>

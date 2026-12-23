@@ -43,7 +43,7 @@ There is **no public self-registration**. Accounts are created only by admin inv
 - If someone else creates it for a host, it starts as `pending`; the host approves or declines it.
 - When an appointment is approved, a `Visit` with status `expected` is created and the **visitor gets an email** with the visit details and a **QR code**.
 - The QR encodes an opaque random token only, never personal data.
-- Declined or cancelled appointments cancel the expected visit and optionally email the visitor.
+- Cancelling an approved appointment cancels the expected visit and emails the visitor. A declined request sends the visitor nothing, because they were never invited.
 
 ### 5.3 Front-desk check-in
 - One search field accepts: a scanned QR token (a USB/Bluetooth scanner typing into the field), a QR scanned with the webcam, or a typed name, email or company.

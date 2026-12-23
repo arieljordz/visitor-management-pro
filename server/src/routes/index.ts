@@ -1,3 +1,5 @@
+// routes/index.ts
+// Everything under /api. A new route also needs a line in docs/openapi.ts (a test checks).
 import { Router } from "express";
 import authRoutes from "./auth.routes";
 import userRoutes from "./user.routes";

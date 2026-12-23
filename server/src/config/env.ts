@@ -59,6 +59,7 @@ if (raw.NODE_ENV !== "production" && !clientUrls.includes("http://localhost:8080
   clientUrls.push("http://localhost:8080");
 }
 
+/** The validated settings. The app exits at startup when one is missing or invalid. */
 export const env = {
   ...raw,
   clientUrls,

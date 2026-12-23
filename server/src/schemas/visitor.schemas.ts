@@ -1,3 +1,5 @@
+// schemas/visitor.schemas.ts
+// Request rules for /api/visitors, reused for visitors entered while booking or walking in.
 import { z } from "zod";
 import { email, idParams, listQuery } from "../utils/validators";
 
