@@ -35,7 +35,8 @@ const AuthCard: React.FC<AuthCardProps> = ({ title, description, children, foote
       <div className="flex justify-end">
         <ThemeToggle />
       </div>
-      <div className="flex flex-1 justify-center lg:items-center">
+      {/* A page with an expandable panel (test accounts) holds its position, so opening it does not move the row. */}
+      <div className="flex flex-1 justify-center lg:items-center lg:has-[details]:items-start lg:has-[details]:pt-[max(1rem,calc(50vh-17.5rem))]">
         <div className="w-full max-w-sm space-y-6">
           <div>
             <h1 className="text-[1.75rem] font-semibold leading-tight lg:text-3xl">{title}</h1>

@@ -9,7 +9,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import DemoAccounts from "@/components/auth/DemoAccounts";
 import PasswordInput from "@/components/auth/PasswordInput";
+import type { DemoAccount } from "@/config";
 import { emailField } from "@/lib/validation";
 import type { LoginRequest } from "@/types/auth.types";
 
@@ -30,6 +32,12 @@ const LoginForm: React.FC = () => {
     } catch {
       // The error message is shown from the auth context.
     }
+  };
+
+  // Fills in and submits this form, so a test account signs in exactly like a typed one.
+  const signInAsDemo = ({ email, password }: DemoAccount) => {
+    form.reset({ email, password });
+    void form.handleSubmit(onSubmit)();
   };
 
   return (
@@ -79,6 +87,7 @@ const LoginForm: React.FC = () => {
           {submitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+      <DemoAccounts onSignIn={signInAsDemo} disabled={submitting} />
     </Form>
   );
 };

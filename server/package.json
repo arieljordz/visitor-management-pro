@@ -15,7 +15,8 @@
     "seed": "ts-node src/scripts/seed.ts",
     "migrate:sites": "ts-node src/scripts/migrate-sites.ts",
     "create-admin": "ts-node src/scripts/create-admin.ts",
-    "sample-data": "ts-node src/scripts/sample-data.ts"
+    "sample-data": "ts-node src/scripts/sample-data.ts",
+    "demo-accounts": "ts-node src/scripts/demo-accounts.ts"
   },
   "keywords": [],
   "author": "",
