@@ -1,14 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AppLayout from "./AppLayout";
 import { resetViewport, setViewportWidth } from "@/test/viewport";
 
+const auth = vi.hoisted(() => ({ role: "admin" }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     isAuthenticated: true,
     isLoading: false,
-    user: { id: "u1", name: "Ada Admin", email: "ada@example.test", role: "admin" },
+    user: { id: "u1", name: "Ada Admin", email: "ada@example.test", role: auth.role },
     logout: vi.fn(),
   }),
 }));
@@ -26,49 +27,57 @@ const renderApp = () =>
     </MemoryRouter>,
   );
 
-const sidebar = () => document.getElementById("app-sidebar")!;
+const sidebar = () => document.getElementById("app-sidebar");
 
 describe("AppLayout responsive shell", () => {
   afterEach(() => {
     resetViewport();
     localStorage.clear();
+    auth.role = "admin";
   });
 
-  it("starts with the drawer closed on a phone and opens it from the menu button", () => {
+  it("shows bottom tabs instead of the sidebar on a phone, with the rest under More", async () => {
     setViewportWidth(390);
     renderApp();
-    expect(sidebar()).toHaveAttribute("aria-hidden", "true");
+    expect(sidebar()).toBeNull();
+    expect(screen.queryByRole("button", { name: /sidebar/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    expect(sidebar()).toHaveAttribute("aria-modal", "true");
-    expect(document.body.style.overflow).toBe("hidden");
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Dashboard",
+      "Front Desk",
+      "On Site",
+      "Appointments",
+    ]);
+    expect(within(nav).getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(within(nav).getByRole("button", { name: "More" }));
+    const sheet = await screen.findByRole("dialog", { name: "More" });
+    expect(within(sheet).getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Visitors",
+      "Users",
+      "Reports",
+      "Settings",
+    ]);
   });
 
-  it("closes the phone drawer after navigating", () => {
+  it("closes the More sheet after navigating", async () => {
     setViewportWidth(390);
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    fireEvent.click(screen.getByRole("link", { name: "Visitors", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Visitors" }));
 
     expect(screen.getByText("visitors page")).toBeInTheDocument();
-    expect(sidebar()).toHaveAttribute("aria-hidden", "true");
-    expect(document.body.style.overflow).toBe("");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("closes the phone drawer when tapping the page you are already on", () => {
+  it("gives hosts all their pages as tabs, with no More", () => {
+    auth.role = "host";
     setViewportWidth(390);
     renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    fireEvent.click(screen.getByRole("link", { name: "Dashboard", hidden: true }));
-    expect(sidebar()).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("closes the phone drawer on Escape", () => {
-    setViewportWidth(390);
-    renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(sidebar()).toHaveAttribute("aria-hidden", "true");
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard", "Appointments", "Settings"]);
+    expect(within(nav).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("shows an icon rail by default on a tablet", () => {
@@ -81,7 +90,7 @@ describe("AppLayout responsive shell", () => {
   it("is expanded by default on a desktop and remembers a collapse", () => {
     setViewportWidth(1440);
     const { unmount } = renderApp();
-    expect(sidebar()).toHaveClass("w-64");
+    expect(sidebar()).toHaveClass("w-60");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(sidebar()).toHaveClass("w-16");

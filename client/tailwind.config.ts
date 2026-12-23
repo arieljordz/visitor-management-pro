@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import defaultTheme from "tailwindcss/defaultTheme";
 
 export default {
   darkMode: ["class"],
@@ -48,15 +49,6 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // AdminLTE specific colors
-        admin: {
-          sidebar: "hsl(var(--admin-sidebar))",
-          "sidebar-foreground": "hsl(var(--admin-sidebar-foreground))",
-          "sidebar-active": "hsl(var(--admin-sidebar-active))",
-          "sidebar-hover": "hsl(var(--admin-sidebar-hover))",
-          header: "hsl(var(--admin-header))",
-          "header-foreground": "hsl(var(--admin-header-foreground))",
-        },
         // Status colors
         success: {
           DEFAULT: "hsl(var(--success))",
@@ -66,10 +58,7 @@ export default {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
         },
-        info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))",
-        },
+        live: "hsl(var(--live))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
@@ -84,21 +73,14 @@ export default {
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        sm: "calc(var(--radius) - 6px)",
       },
-      backgroundImage: {
-        'gradient-primary': 'var(--gradient-primary)',
-        'gradient-success': 'var(--gradient-success)',
-        'gradient-warning': 'var(--gradient-warning)',
-        'gradient-info': 'var(--gradient-info)',
+      fontFamily: {
+        sans: ['"Inter Variable"', ...defaultTheme.fontFamily.sans],
+        display: ['"Space Grotesk Variable"', ...defaultTheme.fontFamily.sans],
       },
       boxShadow: {
-        'sm': 'var(--shadow-sm)',
-        'md': 'var(--shadow-md)',
-        'lg': 'var(--shadow-lg)',
-      },
-      transitionTimingFunction: {
-        'smooth': 'var(--transition-smooth)',
+        highlight: "var(--shadow-highlight)",
       },
       keyframes: {
         "accordion-down": {
@@ -108,6 +90,9 @@ export default {
           to: {
             height: "var(--radix-accordion-content-height)",
           },
+        },
+        live: {
+          "50%": { opacity: "0.35" },
         },
         "accordion-up": {
           from: {
@@ -121,6 +106,7 @@ export default {
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        live: "live 2s ease-in-out infinite",
       },
     },
   },

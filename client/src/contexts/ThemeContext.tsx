@@ -22,24 +22,36 @@ interface ThemeProviderProps {
   children: ReactNode;
 }
 
+/** Dark unless this browser chose light. index.html applies the same rule before the first paint. */
+const readTheme = (): Theme => {
+  try {
+    return localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+};
+
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const savedTheme = localStorage.getItem('theme');
-    return (savedTheme as Theme) || 'light';
-  });
+  const [theme, applyTheme] = useState<Theme>(readTheme);
 
   useEffect(() => {
-    localStorage.setItem('theme', theme);
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#07111F' : '#F1F6FC');
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme(theme === 'light' ? 'dark' : 'light');
+  // Saved only when someone chooses, so the default can still reach everyone else.
+  const setTheme = (next: Theme) => {
+    applyTheme(next);
+    try {
+      localStorage.setItem('theme', next);
+    } catch {
+      // Storage blocked (private mode): the choice lasts for this page load.
+    }
   };
+
+  const toggleTheme = () => setTheme(theme === 'light' ? 'dark' : 'light');
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

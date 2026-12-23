@@ -9,10 +9,10 @@ interface PageHeaderProps {
 
 const PageHeader: React.FC<PageHeaderProps> = ({ title, description, className }) => {
   return (
-    <div className={`mb-4 md:mb-6 ${className ?? ""}`}>
-      <h1 className="text-2xl font-bold text-foreground md:text-3xl">{title}</h1>
+    <div className={className}>
+      <h1 className="text-2xl font-semibold text-foreground md:text-[1.75rem]">{title}</h1>
       {description && (
-        <p className="text-sm text-muted-foreground md:text-base">{description}</p>
+        <p className="mt-1 text-sm text-muted-foreground md:text-base">{description}</p>
       )}
     </div>
   );

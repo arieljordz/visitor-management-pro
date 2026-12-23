@@ -23,7 +23,7 @@ const Spinner: React.FC<SpinnerProps> = ({
   const spinnerElement = (
     <div
       className={cn(
-        "rounded-full border-indigo-500 border-t-transparent animate-spin",
+        "rounded-full border-primary border-t-transparent animate-spin",
         sizeClasses[size]
       )}
     />
@@ -32,14 +32,11 @@ const Spinner: React.FC<SpinnerProps> = ({
   if (fullscreen) {
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center bg-background/80 z-50">
-        <div className="p-3 bg-indigo-600 rounded-full mb-4">
-          <Building2 className="h-8 w-8 text-white" />
-        </div>
+        <Building2 className="mb-4 h-10 w-10 text-primary" aria-hidden />
         {spinnerElement}
         {message && (
           <p className="mt-4 text-sm text-muted-foreground">{message}</p>
         )}
-        <p className="mt-1 text-xs text-gray-400">Visitor Management System</p>
       </div>
     );
   }

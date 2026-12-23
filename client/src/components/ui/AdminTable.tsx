@@ -1,7 +1,5 @@
 import React from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faSort, faSortUp, faSortDown } from '@fortawesome/free-solid-svg-icons';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from 'lucide-react';
+import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpDown, ArrowUpNarrowWide } from 'lucide-react';
 import { useIsMobile } from '@/hooks/useMobile';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -95,8 +93,8 @@ const AdminTable: React.FC<AdminTableProps> = ({
   };
 
   const getSortIcon = (column: string) => {
-    if (sortColumn !== column) return faSort;
-    return sortDirection === 'asc' ? faSortUp : faSortDown;
+    if (sortColumn !== column) return ArrowUpDown;
+    return sortDirection === 'asc' ? ArrowUp : ArrowDown;
   };
 
   if (loading) {
@@ -138,30 +136,35 @@ const AdminTable: React.FC<AdminTableProps> = ({
       <table className="w-full">
         <thead>
           <tr className="border-b">
-            {columns.map((column) => (
+            {columns.map((column) => {
+              const SortIcon = getSortIcon(column.key);
+              const active = sortColumn === column.key;
+              return (
               <th
                 key={column.key}
-                className={`whitespace-nowrap px-3 py-3 text-left text-sm font-medium text-muted-foreground 2xl:px-4 ${
-                  column.sortable ? 'cursor-pointer hover:text-foreground' : ''
-                } ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
-                onClick={() => column.sortable && handleSort(column.key)}
+                className={`whitespace-nowrap px-3 py-3 text-left text-sm font-medium text-muted-foreground 2xl:px-4 ${column.hideBelow ? HIDE_CLASS[column.hideBelow] : ''}`}
+                aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
               >
-                <div className="flex items-center">
-                  {column.header}
-                  {column.sortable && (
-                    <FontAwesomeIcon
-                      icon={getSortIcon(column.key)}
-                      className="ml-2 h-3 w-3"
-                    />
-                  )}
-                </div>
+                {column.sortable ? (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 rounded-sm hover:text-foreground"
+                    onClick={() => handleSort(column.key)}
+                  >
+                    {column.header}
+                    <SortIcon className={`h-3.5 w-3.5 ${active ? 'text-primary' : 'opacity-50'}`} aria-hidden />
+                  </button>
+                ) : (
+                  column.header
+                )}
               </th>
-            ))}
+              );
+            })}
           </tr>
         </thead>
         <tbody>
           {data.map((row, index) => (
-            <tr key={index} className="border-b hover:bg-muted/50">
+            <tr key={index} className="border-b transition-colors last:border-0 hover:bg-muted/50">
               {columns.map((column) => (
                 <td
                   key={column.key}
