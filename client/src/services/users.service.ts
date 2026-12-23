@@ -1,5 +1,5 @@
 // services/users.service.ts
-import { api, setAccessToken } from "@/lib/api";
+import { api, requestEnvelope, setAccessToken } from "@/lib/api";
 import type { ListParams } from "@/types/api.types";
 import type { User, UserHost, UserRole, UserStatsOverview } from "@/types/user.types";
 
@@ -8,6 +8,10 @@ export interface InviteInput {
   name: string;
   email: string;
   role: UserRole;
+}
+export interface OpenWork {
+  upcomingVisits: number;
+  pendingRequests: number;
 }
 export type UserUpdateInput = Partial<InviteInput>;
 
@@ -20,7 +24,11 @@ export const usersService = {
   invite: (payload: InviteInput) => api.post<User>("/users/invite", payload),
   resendInvite: (id: string) => api.post<User>(`/users/${id}/resend-invite`),
   updateUser: (id: string, payload: UserUpdateInput) => api.patch<User>(`/users/${id}`, payload),
-  setStatus: (id: string, isActive: boolean) => api.patch<User>(`/users/${id}/status`, { isActive }),
+  /** Deactivating also reports what the host still has open, so the admin can deal with it. */
+  async setStatus(id: string, isActive: boolean) {
+    const { data, meta } = await requestEnvelope<User>(`/users/${id}/status`, { method: "PATCH", body: { isActive } });
+    return { user: data, openWork: meta as unknown as OpenWork | undefined };
+  },
 
   // Admin and receptionist: active hosts for pickers
   getHosts: (params: ListParams<UserSortColumn> = {}) =>

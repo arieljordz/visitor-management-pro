@@ -2,13 +2,24 @@
 // Creating visits and changing their status. Routes arrive in Phases 4–5; this layer
 // already enforces the transition rules so every caller goes through them.
 import crypto from "crypto";
-import { Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import Visit, { type IVisitDocument, type VisitType } from "../models/Visit.model";
 import { AppError } from "../middleware/error.middleware";
 import { VISIT_TRANSITIONS, assertTransition, type VisitStatus } from "../utils/transitions";
 
 /** 144 random bits, URL-safe: unguessable and short enough for a small QR code. */
 export const generateQrToken = (): string => crypto.randomBytes(18).toString("base64url");
+
+const alreadyOnSite = () =>
+  new AppError("This visitor is already checked in. Check them out first.", 409, [
+    { field: "visitorId", message: "Already on site" },
+  ]);
+
+/** Turns a violation of the one-open-visit index into a 409; anything else is rethrown. */
+const rethrow = (err: unknown): never => {
+  const e = err as { code?: number; keyPattern?: Record<string, unknown> };
+  throw e?.code === 11000 && e.keyPattern?.visitorId ? alreadyOnSite() : err;
+};
 
 export interface CreateVisitInput {
   visitorId: string;
@@ -22,15 +33,15 @@ export interface CreateVisitInput {
   actorId?: string;
 }
 
-export const createVisit = async (input: CreateVisitInput): Promise<IVisitDocument> => {
+/** Creates an expected visit, or a walk-in that is checked in from the start. */
+export const createVisit = async (input: CreateVisitInput, session?: ClientSession): Promise<IVisitDocument> => {
   const walkIn = input.type === "walk_in";
   if (walkIn && !input.actorId) throw new AppError("A walk-in needs the user who checks them in", 400);
   const now = new Date();
 
-  // A clash on the unique qrToken is astronomically unlikely; retry once anyway.
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await Visit.create({
+  const [visit] = await Visit.create(
+    [
+      {
         visitorId: input.visitorId,
         hostId: input.hostId,
         siteId: input.siteId,
@@ -42,12 +53,11 @@ export const createVisit = async (input: CreateVisitInput): Promise<IVisitDocume
         checkInAt: walkIn ? now : null,
         checkedInBy: walkIn ? input.actorId : null,
         qrToken: generateQrToken(),
-      });
-    } catch (err) {
-      const duplicateToken = (err as { code?: number; keyPattern?: object }).code === 11000;
-      if (!duplicateToken || attempt > 0) throw err;
-    }
-  }
+      },
+    ],
+    { session },
+  ).catch(rethrow);
+  return visit;
 };
 
 export interface TransitionOptions {
@@ -58,6 +68,8 @@ export interface TransitionOptions {
   /** Set by the nightly job (Phase 6) when it closes a visit nobody checked out. */
   auto?: boolean;
   at?: Date;
+  /** Makes the change part of the caller's transaction. */
+  session?: ClientSession;
 }
 
 /**
@@ -73,7 +85,8 @@ export const transitionVisit = async (
   const filter: Record<string, unknown> = { _id: visitId };
   if (opts.siteId) filter.siteId = new Types.ObjectId(opts.siteId);
 
-  const visit = await Visit.findOne(filter);
+  const session = opts.session ?? null;
+  const visit = await Visit.findOne(filter).session(session);
   if (!visit) throw new AppError("Visit not found", 404);
   assertTransition("visit", VISIT_TRANSITIONS, visit.status, to);
 
@@ -84,7 +97,11 @@ export const transitionVisit = async (
     Object.assign(set, { checkOutAt: at, checkedOutBy: opts.actorId ?? null, autoCheckedOut: !!opts.auto });
   }
 
-  const updated = await Visit.findOneAndUpdate({ _id: visit._id, status: visit.status }, { $set: set }, { new: true });
+  const updated = await Visit.findOneAndUpdate(
+    { _id: visit._id, status: visit.status },
+    { $set: set },
+    { new: true, session },
+  ).catch(rethrow);
   if (!updated) throw new AppError("The visit was changed by someone else; reload and try again", 409);
   return updated;
 };

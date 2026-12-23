@@ -61,8 +61,9 @@ export const updateUser = asyncHandler(async (req: AuthRequest, res: Response) =
 
 export const setUserStatus = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { isActive } = req.body;
-  const user = await userService.setUserStatus(req.params.id, isActive, req.user!);
+  const { user, openWork } = await userService.setUserStatus(req.params.id, isActive, req.user!);
   sendSuccess(res, userService.toAdminDto(user), {
+    meta: openWork,
     message: `User ${isActive ? "activated" : "deactivated"} successfully`,
   });
 });

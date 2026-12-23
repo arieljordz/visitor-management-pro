@@ -64,6 +64,12 @@ const visitSchema = new Schema<IVisitDocument>(
   },
 );
 
+// One person can be on site only once. The database enforces it, so two check-ins at the
+// same moment cannot both succeed; visit.service turns the duplicate into a 409.
+visitSchema.index(
+  { siteId: 1, visitorId: 1 },
+  { name: "one_open_visit_per_visitor", unique: true, partialFilterExpression: { status: "checked_in" } },
+);
 visitSchema.index({ siteId: 1, status: 1 });
 visitSchema.index({ siteId: 1, checkInAt: -1 });
 visitSchema.index({ hostId: 1, expectedAt: 1 });

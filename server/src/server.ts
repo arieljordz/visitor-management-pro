@@ -4,6 +4,7 @@ import app from "./app";
 import { connectDB } from "./config/database";
 import { logger } from "./utils/logger";
 import User from "./models/User.model";
+import Visit from "./models/Visit.model";
 import { startJobs } from "./jobs/nightly";
 
 /** Data from before Phase 3 needs `npm run migrate:sites`; say so at startup instead of failing later. */
@@ -14,10 +15,22 @@ async function warnIfSitesNotMigrated() {
   }
 }
 
+/** Mongoose builds indexes in the background and hides failures; the one-open-visit rule depends on one. */
+async function warnIfVisitIndexesFailed() {
+  try {
+    await Visit.init();
+  } catch (err) {
+    logger.error("Visit indexes could not be built; double check-ins are not blocked", {
+      message: (err as { codeName?: string }).codeName ?? "unknown", // the full message can contain ids
+    });
+  }
+}
+
 async function startServer() {
   try {
     await connectDB(env.MONGODB_URI);
     await warnIfSitesNotMigrated();
+    await warnIfVisitIndexesFailed();
     startJobs();
 
     const server = app.listen(env.PORT, () => {

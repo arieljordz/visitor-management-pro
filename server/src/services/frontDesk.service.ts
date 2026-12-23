@@ -9,7 +9,7 @@ import User from "../models/User.model";
 import Site from "../models/Site.model";
 import { AppError } from "../middleware/error.middleware";
 import { escapeRegex } from "../utils/helpers";
-import { dayRangeInZone } from "../utils/timezone";
+import { dayRangeInZone, formatInZone } from "../utils/timezone";
 import { qrDataUrl } from "../utils/qr";
 import type { AuthUser } from "../types/auth.types";
 import { requireSiteId } from "./site.service";
@@ -89,8 +89,25 @@ export const lookup = async (q: string, viewer: AuthUser): Promise<LookupResult>
 const announceArrival = (visit: IVisitDocument) =>
   void notify("hostArrival", () => sendHostArrival(String(visit._id)));
 
+/** An expected visit can only be checked in on its own day (the site's calendar day). */
+const assertExpectedToday = async (id: string, siteId: string) => {
+  const visit = await Visit.findOne({ _id: id, siteId: new Types.ObjectId(siteId) }).select("status expectedAt");
+  if (!visit) throw notFound();
+  if (visit.status !== "expected" || !visit.expectedAt) return; // transition rules decide the rest
+  const timezone = await siteTimezone(siteId);
+  const { start, end } = dayRangeInZone(new Date(), timezone);
+  if (visit.expectedAt >= start && visit.expectedAt < end) return;
+  throw new AppError(
+    `This visit is expected on ${formatInZone(visit.expectedAt, timezone)}, not today. Record a walk-in if they are here now.`,
+    409,
+    [{ field: "expectedAt", message: "Not expected today" }],
+  );
+};
+
+/** Checks in an expected visitor and emails the host. 409 on the wrong day or if already on site. */
 export const checkIn = async (id: string, viewer: AuthUser) => {
   const siteId = requireSiteId(viewer);
+  await assertExpectedToday(id, siteId);
   const visit = await transitionVisit(id, "checked_in", { actorId: viewer.id, siteId });
   announceArrival(visit);
   return getPopulated(id, siteId);
@@ -127,14 +144,7 @@ export const walkIn = async (input: WalkInInput, viewer: AuthUser) => {
     visitorId = input.visitorId!;
   }
 
-  // One person, one badge: a second check-in would leave two open visits.
-  const open = await Visit.findOne({ siteId: site, visitorId, status: "checked_in" }).select("_id");
-  if (open) {
-    throw new AppError("This visitor is already checked in", 409, [
-      { field: "visitorId", message: `Already on site (visit ${open._id})` },
-    ]);
-  }
-
+  // Refused with 409 if the visitor is already on site (unique index, see Visit.model).
   const visit = await createVisit({
     visitorId,
     hostId: input.hostId,

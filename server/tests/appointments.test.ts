@@ -27,8 +27,8 @@ describe("appointments", () => {
   it("searches by the referenced visitor's name and company", async () => {
     const alice = await addVisitor("Alice", "Initech");
     const bob = await addVisitor("Bob", "Hooli");
-    await request(app).post("/api/appointments").set(auth).send({ visitorId: alice, purpose: "Meeting", scheduledAt: "2026-12-10T01:00:00Z" });
-    await request(app).post("/api/appointments").set(auth).send({ visitorId: bob, purpose: "Interview", scheduledAt: "2026-12-11T01:00:00Z" });
+    await request(app).post("/api/appointments").set(auth).send({ visitorId: alice, purpose: "Meeting", scheduledAt: "2099-12-10T01:00:00Z" });
+    await request(app).post("/api/appointments").set(auth).send({ visitorId: bob, purpose: "Interview", scheduledAt: "2099-12-11T01:00:00Z" });
 
     const byName = await request(app).get("/api/appointments?search=alice").set(auth);
     expect(byName.status).toBe(200);
@@ -55,11 +55,11 @@ describe("appointments", () => {
     const withHost = await request(app)
       .post("/api/appointments")
       .set(auth)
-      .send({ visitorId, hostId: host.id, purpose: "Demo", scheduledAt: "2026-12-12T01:00:00Z" });
+      .send({ visitorId, hostId: host.id, purpose: "Demo", scheduledAt: "2099-12-12T01:00:00Z" });
     expect(withHost.status).toBe(201);
     expect(withHost.body.data.hostId).toMatchObject({ name: "Hannah Host" });
 
-    const noHost = await request(app).post("/api/appointments").set(auth).send({ visitorId, purpose: "Demo", scheduledAt: "2026-12-12T01:00:00Z" });
+    const noHost = await request(app).post("/api/appointments").set(auth).send({ visitorId, purpose: "Demo", scheduledAt: "2099-12-12T01:00:00Z" });
     expect(noHost.body.data.hostId).toMatchObject({ name: "Admin User" });
   });
 
@@ -67,7 +67,7 @@ describe("appointments", () => {
     const res = await request(app)
       .post("/api/appointments")
       .set(auth)
-      .send({ visitorId: "000000000000000000000000", purpose: "x", scheduledAt: "2026-12-12T01:00:00Z" });
+      .send({ visitorId: "000000000000000000000000", purpose: "x", scheduledAt: "2099-12-12T01:00:00Z" });
     expect(res.status).toBe(400);
   });
 
@@ -78,7 +78,7 @@ describe("appointments", () => {
     const created = await request(app)
       .post("/api/appointments")
       .set(auth)
-      .send({ visitorId, hostId: host.id, purpose: "Old", scheduledAt: "2026-12-12T01:00:00Z" });
+      .send({ visitorId, hostId: host.id, purpose: "Old", scheduledAt: "2099-12-12T01:00:00Z" });
     const id = created.body.data.id;
 
     const res = await request(app)
@@ -96,7 +96,7 @@ describe("appointments", () => {
   it("filters the list by status and host", async () => {
     const host = await createUser({ name: "Hannah Host", email: "host@example.com", role: "host" });
     const visitorId = await addVisitor("Gail", "Acme");
-    const at = "2026-12-12T01:00:00Z";
+    const at = "2099-12-12T01:00:00Z";
     await request(app).post("/api/appointments").set(auth).send({ visitorId, purpose: "Mine", scheduledAt: at });
     await request(app).post("/api/appointments").set(auth).send({ visitorId, hostId: host.id, purpose: "Theirs", scheduledAt: at });
 
@@ -118,22 +118,22 @@ describe("appointments", () => {
       const res = await request(app)
         .post("/api/appointments")
         .set(auth)
-        .send({ visitorId, purpose: "Review", scheduledAt: "2026-12-12T02:30:00Z" });
+        .send({ visitorId, purpose: "Review", scheduledAt: "2099-12-12T02:30:00Z" });
       expect(res.status).toBe(201);
       const appt = res.body.data;
       expect(appt).toMatchObject({ status: "approved", createdBy: adminId, decidedBy: adminId });
-      expect(appt.scheduledAt).toBe("2026-12-12T02:30:00.000Z");
+      expect(appt.scheduledAt).toBe("2099-12-12T02:30:00.000Z");
 
       const visit = await Visit.findOne({ appointmentId: appt.id });
       expect(visit).toMatchObject({ status: "expected", type: "pre_registered", purpose: "Review" });
-      expect(visit!.expectedAt!.toISOString()).toBe("2026-12-12T02:30:00.000Z");
+      expect(visit!.expectedAt!.toISOString()).toBe("2099-12-12T02:30:00.000Z");
 
       await vi.waitFor(() => expect(email.sent).toHaveLength(1));
       const msg = email.last();
       expect(msg.to).toBe("fay@example.com");
       expect(msg.subject).toMatch(/visit/i);
       // Shown in the site's time zone (the test site defaults to UTC).
-      expect(msg.text).toContain("Dec 12, 2026");
+      expect(msg.text).toContain("Dec 12, 2099");
       expect(msg.html).toContain("cid:visit-qr");
       expect(msg.attachments?.[0]).toMatchObject({ filename: "check-in-qr.png", contentType: "image/png", contentId: "visit-qr" });
       // A real PNG, encoding the token rather than any personal data.
@@ -147,7 +147,7 @@ describe("appointments", () => {
       const res = await request(app)
         .post("/api/appointments")
         .set(auth)
-        .send({ visitorId, hostId: host.id, purpose: "Demo", scheduledAt: "2026-12-12T01:00:00Z" });
+        .send({ visitorId, hostId: host.id, purpose: "Demo", scheduledAt: "2099-12-12T01:00:00Z" });
       expect(res.body.data.status).toBe("pending");
       expect(await Visit.countDocuments()).toBe(0);
 
@@ -160,7 +160,7 @@ describe("appointments", () => {
     it("books with a new visitor entered inline, reusing a match by email", async () => {
       const existing = await addVisitor("Hal", "Acme");
       const inline = (visitor: Record<string, string>) =>
-        request(app).post("/api/appointments").set(auth).send({ visitor, purpose: "Chat", scheduledAt: "2026-12-12T01:00:00Z" });
+        request(app).post("/api/appointments").set(auth).send({ visitor, purpose: "Chat", scheduledAt: "2099-12-12T01:00:00Z" });
 
       const reused = await inline({ firstname: "Hal", lastname: "Tester", email: "HAL@example.com" });
       expect(reused.status).toBe(201);
@@ -175,7 +175,7 @@ describe("appointments", () => {
 
     it("needs exactly one of visitorId and visitor", async () => {
       const visitorId = await addVisitor("Jo", "Acme");
-      const base = { purpose: "x", scheduledAt: "2026-12-12T01:00:00Z" };
+      const base = { purpose: "x", scheduledAt: "2099-12-12T01:00:00Z" };
       const neither = await request(app).post("/api/appointments").set(auth).send(base);
       expect(neither.status).toBe(400);
       expect(neither.body.errors[0].field).toBe("body.visitorId");
@@ -189,7 +189,7 @@ describe("appointments", () => {
     it("still books when the email provider fails", async () => {
       setEmailProvider({ name: "broken", send: () => Promise.reject(new Error("smtp down")) });
       const visitorId = await addVisitor("Kim", "Acme");
-      const res = await request(app).post("/api/appointments").set(auth).send({ visitorId, purpose: "x", scheduledAt: "2026-12-12T01:00:00Z" });
+      const res = await request(app).post("/api/appointments").set(auth).send({ visitorId, purpose: "x", scheduledAt: "2099-12-12T01:00:00Z" });
       expect(res.status).toBe(201);
       expect(res.body.data.status).toBe("approved");
     });
@@ -209,7 +209,7 @@ describe("appointments", () => {
       const res = await request(app)
         .post("/api/appointments")
         .set(by)
-        .send({ visitorId, hostId: host.user.id, purpose: "Review", scheduledAt: "2026-12-12T02:30:00Z" });
+        .send({ visitorId, hostId: host.user.id, purpose: "Review", scheduledAt: "2099-12-12T02:30:00Z" });
       await vi.waitFor(() => expect(email.sent.length).toBeGreaterThan(0));
       email.sent = [];
       return res.body.data.id as string;
@@ -331,11 +331,11 @@ describe("appointments", () => {
       expect(purposeOnly.status).toBe(200);
       expect((await Visit.findOne({ appointmentId: id }))!.purpose).toBe("Kickoff");
 
-      const moved = await request(app).put(`/api/appointments/${id}`).set(host.auth).send({ scheduledAt: "2026-12-13T03:00:00Z" });
+      const moved = await request(app).put(`/api/appointments/${id}`).set(host.auth).send({ scheduledAt: "2099-12-13T03:00:00Z" });
       expect(moved.status).toBe(200);
-      expect((await Visit.findOne({ appointmentId: id }))!.expectedAt!.toISOString()).toBe("2026-12-13T03:00:00.000Z");
+      expect((await Visit.findOne({ appointmentId: id }))!.expectedAt!.toISOString()).toBe("2099-12-13T03:00:00.000Z");
       await vi.waitFor(() => expect(email.sent).toHaveLength(2));
-      expect(email.last().text).toContain("Dec 13, 2026");
+      expect(email.last().text).toContain("Dec 13, 2099");
     });
 
     it("an approved appointment cannot change host", async () => {
@@ -353,7 +353,7 @@ describe("appointments", () => {
     const res = await request(app)
       .post("/api/appointments")
       .set(host.auth)
-      .send({ visitor: { firstname: "Max", lastname: "Mustermann", email: "max@example.com" }, purpose: "Lunch", scheduledAt: "2026-12-12T04:00:00Z" });
+      .send({ visitor: { firstname: "Max", lastname: "Mustermann", email: "max@example.com" }, purpose: "Lunch", scheduledAt: "2099-12-12T04:00:00Z" });
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ status: "approved", hostId: { id: host.user.id } });
     expect(await Visit.countDocuments({ appointmentId: res.body.data.id })).toBe(1);

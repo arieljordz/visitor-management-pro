@@ -142,6 +142,31 @@ export const visitInvitationEmail = (p: {
   ],
 });
 
+/** To the visitor: a confirmed visit is off, and the QR they were sent no longer works. */
+export const visitCancelledEmail = (p: {
+  to: string;
+  visitorName: string;
+  hostName: string;
+  siteName: string;
+  when: string;
+}): EmailMessage => ({
+  to: p.to,
+  subject: `Cancelled: your visit to ${p.siteName} on ${p.when}`,
+  text: [
+    `Hi ${p.visitorName},`,
+    "",
+    `Your visit with ${p.hostName} at ${p.siteName} on ${p.when} has been cancelled.`,
+    "",
+    "The QR code you received no longer works. Contact your host if you have questions.",
+  ].join("\n"),
+  html: layout(
+    "Your visit is cancelled",
+    `<p>Hi ${escapeHtml(p.visitorName)},</p>
+<p>Your visit with <strong>${escapeHtml(p.hostName)}</strong> at ${escapeHtml(p.siteName)} on ${escapeHtml(p.when)} has been cancelled.</p>
+<p>The QR code you received no longer works. Contact your host if you have questions.</p>`,
+  ),
+});
+
 /** To whoever booked it: the host declined. */
 export const appointmentDeclinedEmail = (p: {
   to: string;

@@ -1,10 +1,13 @@
 // services/appointment.service.ts
-import { PipelineStage, Types } from "mongoose";
+import { PipelineStage, Types, type ClientSession } from "mongoose";
 import Appointment from "../models/Appointment.model";
+import Site from "../models/Site.model";
 import Visitor from "../models/Visitor.model";
 import User from "../models/User.model";
 import { AppError } from "../middleware/error.middleware";
 import { buildPageMeta, escapeRegex } from "../utils/helpers";
+import { formatInZone, startOfDayInZone } from "../utils/timezone";
+import { inTransaction } from "../utils/transaction";
 import { APPOINTMENT_TRANSITIONS, assertTransition, type AppointmentStatus } from "../utils/transitions";
 import type { ListQuery } from "../utils/validators";
 import type { AppointmentSortColumn } from "../schemas/appointment.schemas";
@@ -17,6 +20,7 @@ import {
   notify,
   sendAppointmentDeclined,
   sendAppointmentRequest,
+  sendVisitCancelled,
   sendVisitInvitation,
 } from "./appointmentNotifications";
 
@@ -154,25 +158,40 @@ export interface CreateAppointmentInput {
 
 const changedByOther = () => new AppError("The appointment was changed by someone else; reload and try again", 409);
 
-const findScoped = async (id: string, viewer: AuthUser) => {
-  const appointment = await Appointment.findOne({ _id: id, ...scopeFilter(viewer) });
+/** Earlier today is allowed (a late booking for someone about to arrive); earlier days are not. */
+const isPastDay = (date: Date, timezone: string) => date < startOfDayInZone(new Date(), timezone);
+
+const siteTimezone = async (siteId: string) => (await Site.findById(siteId).select("timezone"))?.timezone ?? "UTC";
+
+const assertNotPastDay = async (scheduledAt: Date, siteId: string) => {
+  if (!isPastDay(scheduledAt, await siteTimezone(siteId))) return;
+  throw new AppError("The date has already passed. Choose today or a later day.", 400, [
+    { field: "scheduledAt", message: "Choose today or a later day" },
+  ]);
+};
+
+const findScoped = async (id: string, viewer: AuthUser, session: ClientSession | null = null) => {
+  const appointment = await Appointment.findOne({ _id: id, ...scopeFilter(viewer) }).session(session);
   if (!appointment) throw notFound();
   return appointment;
 };
 
-/** What approval sets up: the expected visit, then the visitor's invitation in the background. */
-const onApproved = async (appointment: InstanceType<typeof Appointment>) => {
-  const visit = await createVisit({
-    visitorId: String(appointment.visitorId),
-    hostId: String(appointment.hostId),
-    siteId: String(appointment.siteId),
-    purpose: appointment.purpose,
-    type: "pre_registered",
-    appointmentId: String(appointment._id),
-    expectedAt: appointment.scheduledAt,
-  });
-  void notify("visitInvitation", () => sendVisitInvitation(String(visit._id)));
-};
+/** The visit an approved appointment stands for. Always in the transaction that approves it. */
+const createExpectedVisit = (appointment: InstanceType<typeof Appointment>, session: ClientSession) =>
+  createVisit(
+    {
+      visitorId: String(appointment.visitorId),
+      hostId: String(appointment.hostId),
+      siteId: String(appointment.siteId),
+      purpose: appointment.purpose,
+      type: "pre_registered",
+      appointmentId: String(appointment._id),
+      expectedAt: appointment.scheduledAt,
+    },
+    session,
+  );
+
+const invite = (visitId: unknown) => void notify("visitInvitation", () => sendVisitInvitation(String(visitId)));
 
 /**
  * Booking for yourself is approved at once: nobody else has to agree.
@@ -182,24 +201,33 @@ export const createAppointment = async (input: CreateAppointmentInput, viewer: A
   const siteId = requireSiteId(viewer);
   // Hosts can only book for themselves; others pick a host (default: themselves).
   const hostId = viewer.role === "host" ? viewer.id : (input.hostId ?? viewer.id);
+  await assertNotPastDay(input.scheduledAt, siteId);
   await assertRefsExist(siteId, input.visitorId, hostId);
   const visitorId = input.visitor
     ? String((await findOrCreateVisitor(input.visitor, siteId)).visitor._id)
     : input.visitorId!;
 
   const selfBooked = hostId === viewer.id;
-  const created = await Appointment.create({
-    visitorId,
-    hostId,
-    siteId,
-    createdBy: viewer.id,
-    purpose: input.purpose,
-    scheduledAt: input.scheduledAt,
-    status: selfBooked ? "approved" : "pending",
-    ...(selfBooked ? { decidedAt: new Date(), decidedBy: viewer.id } : {}),
+  const { created, visit } = await inTransaction(async (session) => {
+    const [created] = await Appointment.create(
+      [
+        {
+          visitorId,
+          hostId,
+          siteId,
+          createdBy: viewer.id,
+          purpose: input.purpose,
+          scheduledAt: input.scheduledAt,
+          status: selfBooked ? "approved" : "pending",
+          ...(selfBooked ? { decidedAt: new Date(), decidedBy: viewer.id } : {}),
+        },
+      ],
+      { session },
+    );
+    return { created, visit: selfBooked ? await createExpectedVisit(created, session) : null };
   });
 
-  if (selfBooked) await onApproved(created);
+  if (visit) invite(visit._id);
   else void notify("appointmentRequest", () => sendAppointmentRequest(created.id));
   return getAppointment(created.id, viewer);
 };
@@ -230,47 +258,67 @@ export const updateAppointment = async (id: string, input: UpdateAppointmentInpu
       { field: "hostId", message: "Cancel and book a new appointment to change the host" },
     ]);
   }
+  // Only a new date is checked, so an overdue appointment's purpose can still be corrected.
+  if (changed.includes("scheduledAt")) await assertNotPastDay(input.scheduledAt!, String(current.siteId));
   await assertRefsExist(String(current.siteId), input.visitorId, input.hostId);
 
-  // Conditional on the status read, so a concurrent approve or cancel cannot be overwritten.
-  const updated = await Appointment.findOneAndUpdate(
-    { _id: id, ...scopeFilter(viewer), status: current.status },
-    { $set: input },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw changedByOther();
-
-  // Keep the expected visit in step; re-send the invitation when the visitor or time changed.
-  if (updated.status === "approved" && changed.length) {
-    const visit = await Visit.findOneAndUpdate(
+  const visit = await inTransaction(async (session) => {
+    // Conditional on the status read, so a concurrent approve or cancel cannot be overwritten.
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: id, ...scopeFilter(viewer), status: current.status },
+      { $set: input },
+      { new: true, runValidators: true, session },
+    );
+    if (!updated) throw changedByOther();
+    if (updated.status !== "approved" || !changed.length) return null;
+    // Keep the expected visit in step.
+    return Visit.findOneAndUpdate(
       { appointmentId: updated._id, status: "expected" },
       { $set: { visitorId: updated.visitorId, purpose: updated.purpose, expectedAt: updated.scheduledAt } },
-      { new: true },
+      { new: true, session },
     );
-    if (visit && (changed.includes("scheduledAt") || changed.includes("visitorId"))) {
-      void notify("visitInvitation", () => sendVisitInvitation(String(visit._id)));
-    }
-  }
+  });
+  if (visit && (changed.includes("scheduledAt") || changed.includes("visitorId"))) invite(visit._id);
   return getAppointment(id, viewer);
 };
 
 /** Moves an appointment to `to` if the rules allow it and nobody changed it meanwhile. */
-const changeStatus = async (id: string, to: AppointmentStatus, viewer: AuthUser, extra: Record<string, unknown> = {}) => {
-  const current = await findScoped(id, viewer);
+const changeStatus = async (
+  id: string,
+  to: AppointmentStatus,
+  viewer: AuthUser,
+  extra: Record<string, unknown> = {},
+  session: ClientSession | null = null,
+) => {
+  const current = await findScoped(id, viewer, session);
   assertTransition("appointment", APPOINTMENT_TRANSITIONS, current.status, to);
   const updated = await Appointment.findOneAndUpdate(
     { _id: current._id, status: current.status },
     { $set: { status: to, ...extra } },
-    { new: true },
+    { new: true, session },
   );
   if (!updated) throw changedByOther();
   return updated;
 };
 
-/** Host (own) or admin. Creates the expected visit and emails the visitor their QR. */
+/**
+ * Host (own) or admin. Creates the expected visit and emails the visitor their QR.
+ * Refused once the day has passed: the visit would only turn into a no-show.
+ */
 export const approveAppointment = async (id: string, viewer: AuthUser) => {
-  const updated = await changeStatus(id, "approved", viewer, { decidedAt: new Date(), decidedBy: viewer.id });
-  await onApproved(updated);
+  const timezone = await siteTimezone(requireSiteId(viewer));
+  const visit = await inTransaction(async (session) => {
+    const updated = await changeStatus(id, "approved", viewer, { decidedAt: new Date(), decidedBy: viewer.id }, session);
+    if (isPastDay(updated.scheduledAt, timezone)) {
+      throw new AppError(
+        `This request was for ${formatInZone(updated.scheduledAt, timezone)}, which has passed. Change the date or decline it.`,
+        409,
+        [{ field: "scheduledAt", message: "The date has passed" }],
+      );
+    }
+    return createExpectedVisit(updated, session);
+  });
+  invite(visit._id);
   return getAppointment(id, viewer);
 };
 
@@ -285,29 +333,38 @@ export const declineAppointment = async (id: string, viewer: AuthUser, reason?: 
   return getAppointment(id, viewer);
 };
 
-/** Host (own) or admin. Also cancels the expected visit; refused once the visitor has arrived. */
+/** Host (own) or admin. Also cancels the expected visit and tells the visitor; refused once they have arrived. */
 export const cancelAppointment = async (id: string, viewer: AuthUser) => {
-  const current = await findScoped(id, viewer);
-  const visit = await Visit.findOne({ appointmentId: current._id });
-  if (visit && visit.status !== "expected" && visit.status !== "cancelled") {
-    throw new AppError(`The visit is already ${visit.status.replace("_", " ")}, so it can't be cancelled`, 409, [
-      { field: "status", message: `Visit is ${visit.status}` },
-    ]);
-  }
-  await changeStatus(id, "cancelled", viewer);
-  if (visit?.status === "expected") await transitionVisit(String(visit._id), "cancelled", { actorId: viewer.id });
+  const cancelledVisitId = await inTransaction(async (session) => {
+    const current = await findScoped(id, viewer, session);
+    const visit = await Visit.findOne({ appointmentId: current._id }).session(session);
+    if (visit && visit.status !== "expected" && visit.status !== "cancelled") {
+      throw new AppError(`The visit is already ${visit.status.replace("_", " ")}, so it can't be cancelled`, 409, [
+        { field: "status", message: `Visit is ${visit.status}` },
+      ]);
+    }
+    await changeStatus(id, "cancelled", viewer, {}, session);
+    if (visit?.status !== "expected") return null;
+    await transitionVisit(String(visit._id), "cancelled", { actorId: viewer.id, session });
+    return String(visit._id);
+  });
+  if (cancelledVisitId) void notify("visitCancelled", () => sendVisitCancelled(cancelledVisitId));
   return getAppointment(id, viewer);
 };
 
-export const deleteAppointment = async (id: string, viewer: AuthUser) => {
-  const current = await findScoped(id, viewer);
-  // A visit with history belongs in the reports; only an untouched one goes with the appointment.
-  if (await Visit.exists({ appointmentId: current._id, status: { $nin: ["expected", "cancelled"] } })) {
-    throw new AppError("This appointment has a recorded visit and can't be deleted", 409);
-  }
-  await Visit.deleteMany({ appointmentId: current._id });
-  await current.deleteOne();
-};
+/** Admin clean-up. A check-in at the same moment makes the transaction retry, and then refuse. */
+export const deleteAppointment = async (id: string, viewer: AuthUser) =>
+  inTransaction(async (session) => {
+    const current = await findScoped(id, viewer, session);
+    // A visit with history belongs in the reports; only an untouched one goes with the appointment.
+    const recorded = await Visit.findOne({
+      appointmentId: current._id,
+      status: { $nin: ["expected", "cancelled"] },
+    }).session(session);
+    if (recorded) throw new AppError("This appointment has a recorded visit and can't be deleted", 409);
+    await Visit.deleteMany({ appointmentId: current._id }, { session });
+    await Appointment.deleteOne({ _id: current._id }, { session });
+  });
 
 export const appointmentStats = async (viewer: AuthUser) => {
   const count = (s: AppointmentStatus) => ({ $sum: { $cond: [{ $eq: ["$status", s] }, 1, 0] } });

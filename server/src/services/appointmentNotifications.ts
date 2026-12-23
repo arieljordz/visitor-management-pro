@@ -12,7 +12,7 @@ import { logger } from "../utils/logger";
 import { formatInZone } from "../utils/timezone";
 import { qrPng, qrTerminal } from "../utils/qr";
 import { sendEmail } from "./email";
-import { appointmentDeclinedEmail, appointmentRequestEmail, visitInvitationEmail } from "./email/templates";
+import { appointmentDeclinedEmail, appointmentRequestEmail, visitCancelledEmail, visitInvitationEmail } from "./email/templates";
 
 /** Runs an email task in the background. Returns the promise so tests can await it. */
 export const notify = (label: string, task: () => Promise<void>): Promise<void> =>
@@ -54,8 +54,7 @@ export const sendAppointmentRequest = async (appointmentId: string) => {
   );
 };
 
-/** To the visitor, with the QR for check-in. Skipped when the visitor has no email. */
-export const sendVisitInvitation = async (visitId: string) => {
+const loadVisit = async (visitId: string) => {
   const visit = await Visit.findById(visitId);
   if (!visit) throw new Error(`visit ${visitId} not found`);
   const [visitor, host, site] = await Promise.all([
@@ -64,6 +63,27 @@ export const sendVisitInvitation = async (visitId: string) => {
     Site.findById(visit.siteId),
   ]);
   if (!visitor || !host || !site) throw new Error(`visit ${visitId} has missing references`);
+  return { visit, visitor, host, site };
+};
+
+/** To the visitor, when their approved visit is cancelled. Skipped when they have no email. */
+export const sendVisitCancelled = async (visitId: string) => {
+  const { visit, visitor, host, site } = await loadVisit(visitId);
+  if (!visitor.email) return;
+  await sendEmail(
+    visitCancelledEmail({
+      to: visitor.email,
+      visitorName: visitorName(visitor),
+      hostName: host.name,
+      siteName: site.name,
+      when: formatInZone(visit.expectedAt ?? visit.createdAt, site.timezone),
+    }),
+  );
+};
+
+/** To the visitor, with the QR for check-in. Skipped when the visitor has no email. */
+export const sendVisitInvitation = async (visitId: string) => {
+  const { visit, visitor, host, site } = await loadVisit(visitId);
   if (!visitor.email) return;
 
   const [png, preview] = await Promise.all([

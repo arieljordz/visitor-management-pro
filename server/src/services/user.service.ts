@@ -1,4 +1,6 @@
 // services/user.service.ts
+import Appointment from "../models/Appointment.model";
+import Visit from "../models/Visit.model";
 import User, { IUserDocument } from "../models/User.model";
 import UserToken from "../models/UserToken.model";
 import { AppError } from "../middleware/error.middleware";
@@ -116,6 +118,19 @@ export const updateUser = async (
   return user;
 };
 
+/** What a host still has waiting: visitors who will arrive, and requests nobody else is told about. */
+const openWork = async (hostId: unknown) => {
+  const [upcomingVisits, pendingRequests] = await Promise.all([
+    Visit.countDocuments({ hostId, status: "expected" }),
+    Appointment.countDocuments({ hostId, status: "pending" }),
+  ]);
+  return { upcomingVisits, pendingRequests };
+};
+
+/**
+ * Deactivating never waits for a host's visits to be sorted out, because access may have to
+ * end at once. `openWork` (deactivation only) tells the admin what is left to reassign or cancel.
+ */
 export const setUserStatus = async (id: string, isActive: boolean, admin: AuthUser) => {
   const user = await getUser(id);
   if (!isActive) {
@@ -126,7 +141,7 @@ export const setUserStatus = async (id: string, isActive: boolean, admin: AuthUs
   }
   user.isActive = isActive;
   await user.save();
-  return user;
+  return { user, openWork: isActive ? undefined : await openWork(user._id) };
 };
 
 // ---------------- Current user ----------------

@@ -1,6 +1,8 @@
 // services/visitor.service.ts
 // Visitors belong to a site; every query is limited to the viewer's site.
 import { Types } from "mongoose";
+import Appointment from "../models/Appointment.model";
+import Visit from "../models/Visit.model";
 import Visitor, { IVisitorDocument } from "../models/Visitor.model";
 import { AppError } from "../middleware/error.middleware";
 import { buildPageMeta, escapeRegex } from "../utils/helpers";
@@ -58,9 +60,17 @@ export const updateVisitor = async (id: string, input: VisitorUpdate, siteId: st
   return visitor;
 };
 
+/** Only for a record added by mistake: anyone with bookings or visits stays, so reports keep their name. */
 export const deleteVisitor = async (id: string, siteId: string) => {
-  const visitor = await Visitor.findOneAndDelete({ _id: id, ...inSite(siteId) });
-  if (!visitor) throw notFound();
+  const visitor = await getVisitor(id, siteId);
+  const [visit, appointment] = await Promise.all([
+    Visit.exists({ visitorId: visitor._id }),
+    Appointment.exists({ visitorId: visitor._id }),
+  ]);
+  if (visit || appointment) {
+    throw new AppError("This visitor has appointments or visits on record and can't be deleted", 409);
+  }
+  await visitor.deleteOne();
 };
 
 /** Digits only, so "+63 917-000 0001" and "639170000001" match. */

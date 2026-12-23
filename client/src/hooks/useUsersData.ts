@@ -2,10 +2,21 @@
 import { useState, useCallback } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import usersService, { type InviteInput, type UserSortColumn } from "@/services/users.service";
+import usersService, { type InviteInput, type OpenWork, type UserSortColumn } from "@/services/users.service";
 import type { User } from "@/types/user.types";
 import { errorMessage, type Paginated } from "@/lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** "2 upcoming visits and 1 pending request", or "" when nothing is open. */
+export const describeOpenWork = ({ upcomingVisits, pendingRequests }: OpenWork) =>
+  [
+    upcomingVisits ? plural(upcomingVisits, "upcoming visit") : "",
+    pendingRequests ? plural(pendingRequests, "pending request") : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
 
 export const useUsersData = () => {
   const queryClient = useQueryClient();
@@ -107,8 +118,10 @@ export const useUsersData = () => {
   const [statusTarget, setStatusTarget] = useState<User | null>(null);
   const setStatus = useMutation({
     mutationFn: (user: User) => usersService.setStatus(user.id, !user.isActive),
-    onSuccess: (updated) => {
-      toast.success(updated.isActive ? `${updated.name} can sign in again.` : `${updated.name} was deactivated.`);
+    onSuccess: ({ user, openWork }) => {
+      toast.success(user.isActive ? `${user.name} can sign in again.` : `${user.name} was deactivated.`);
+      const left = openWork ? describeOpenWork(openWork) : "";
+      if (left) toast.warning(`${user.name} still has ${left}. Cancel or rebook them in Appointments.`, { duration: 12_000 });
       invalidate();
     },
     onError: (err) => toast.error(errorMessage(err, "Could not change the user's status.")),
