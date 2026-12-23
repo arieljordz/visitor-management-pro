@@ -2,8 +2,7 @@ import React, { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { faUser } from "@fortawesome/free-solid-svg-icons";
-import { Loader2 } from "lucide-react";
+import { Loader2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import AdminCard from "../ui/AdminCard";
 import { Button } from "../ui/button";
@@ -40,7 +39,7 @@ const ProfileSettings: React.FC = () => {
   if (!user) return null;
 
   return (
-    <AdminCard title="Profile" icon={faUser}>
+    <AdminCard title="Profile" icon={UserRound}>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField

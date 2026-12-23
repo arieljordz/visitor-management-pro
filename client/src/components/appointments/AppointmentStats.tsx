@@ -1,44 +1,33 @@
 import React from "react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faUsers, faUserCheck, faUserTimes } from "@fortawesome/free-solid-svg-icons";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarCheck, CalendarDays, Hourglass } from "lucide-react";
+import StatStrip from "@/components/common/StatStrip";
+import appointmentsService from "@/services/appointments.service";
+import type { AppointmentStatus } from "@/types/appointment.types";
 
-interface AppointmentStatsProps {
-  totalAppointments: number;
-  activeAppointments: number;
-  inactiveAppointments: number;
-}
+const count = async (status?: AppointmentStatus) =>
+  (await appointmentsService.getAll({ limit: 1, ...(status && { status }) })).meta.total;
 
-const AppointmentStats: React.FC<AppointmentStatsProps> = ({ totalAppointments, activeAppointments, inactiveAppointments }) => {
-  const stats = [
-    { icon: faUsers, color: "text-primary", label: "Total Appointments", value: totalAppointments },
-    { icon: faUserCheck, color: "text-success", label: "Active", value: activeAppointments },
-    { icon: faUserTimes, color: "text-destructive", label: "Inactive", value: inactiveAppointments },
-  ];
+/** Totals for everything the viewer may see (the server limits hosts to their own). */
+const AppointmentStats: React.FC = () => {
+  // Under "appointments", so saving or deciding on one refreshes these too.
+  const { data } = useQuery({
+    queryKey: ["appointments", "stats"],
+    queryFn: async () => {
+      const [total, pending, approved] = await Promise.all([count(), count("pending"), count("approved")]);
+      return { total, pending, approved };
+    },
+  });
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      {stats.map((stat, idx) => (
-        <StatCard key={idx} {...stat} />
-      ))}
-    </div>
+    <StatStrip
+      items={[
+        { label: "All appointments", value: data?.total, icon: CalendarDays },
+        { label: "Waiting for approval", value: data?.pending, icon: Hourglass, tone: "warning" },
+        { label: "Approved", value: data?.approved, icon: CalendarCheck, tone: "success" },
+      ]}
+    />
   );
 };
-
-const StatCard: React.FC<{ icon: any; color: string; label: string; value: number }> = ({
-  icon,
-  color,
-  label,
-  value,
-}) => (
-  <div className="rounded-lg border bg-card p-4">
-    <div className="flex items-center">
-      <FontAwesomeIcon icon={icon} className={`h-5 w-5 mr-2 ${color}`} />
-      <div>
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="text-2xl font-bold">{value}</p>
-      </div>
-    </div>
-  </div>
-);
 
 export default AppointmentStats;

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ResetPassword from "./ResetPassword";
 import AcceptInvite from "./AcceptInvite";
 import ForgotPassword from "./ForgotPassword";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ApiError } from "@/lib/api";
 
 const mocks = vi.hoisted(() => ({
@@ -30,7 +31,7 @@ const renderAt = (path: string, routePath: string, element: React.ReactNode) =>
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path={routePath} element={element} />
+          <Route path={routePath} element={<ThemeProvider>{element}</ThemeProvider>} />
           <Route path="/login" element={<p>login page</p>} />
           <Route path="/dashboard" element={<p>dashboard page</p>} />
         </Routes>

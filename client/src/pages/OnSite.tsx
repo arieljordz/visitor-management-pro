@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, LogOut, Printer, ScanLine, Search } from "lucide-react";
+import InitialsTile from "@/components/common/InitialsTile";
 import PageHeader from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,7 @@ const OnSite: React.FC = () => {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 p-4 md:p-6">
           <CardTitle className="text-lg">
+            <span aria-hidden className="mr-2.5 inline-block h-2.5 w-2.5 animate-live rounded-full bg-live" />
             On site now {data && <span className="text-muted-foreground">({data.length})</span>}
             {isFetching && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
           </CardTitle>
@@ -105,7 +107,7 @@ const OnSite: React.FC = () => {
             <ul className="space-y-3">
               {rows.map((v) => (
                 <li key={v.id}>
-                  <article className="rounded-lg border bg-card p-3" aria-label={nameOf(v)}>
+                  <article className="rounded-lg border bg-background p-3" aria-label={nameOf(v)}>
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="truncate font-medium">{nameOf(v)}</h4>
                       {v.type === "walk_in" && <Badge variant="outline">Walk-in</Badge>}
@@ -156,6 +158,9 @@ const OnSite: React.FC = () => {
                 {rows.map((v) => (
                   <TableRow key={v.id}>
                     <TableCell>
+                      <div className="flex items-center gap-3">
+                        <InitialsTile name={nameOf(v)} />
+                        <div>
                       <div className="font-medium">{nameOf(v)}</div>
                       <div className="text-sm text-muted-foreground">
                         {v.visitorId?.company || "-"}
@@ -164,6 +169,8 @@ const OnSite: React.FC = () => {
                             Walk-in
                           </Badge>
                         )}
+                      </div>
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell>{v.hostId?.name ?? "-"}</TableCell>

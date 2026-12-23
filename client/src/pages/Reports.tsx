@@ -24,6 +24,7 @@ import { useSite } from "@/hooks/useSite";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { errorMessage, saveBlob } from "@/lib/api";
 import { addDays, formatDateInZone, localDateKey, zoneLabel } from "@/lib/datetime";
+import { VISIT_STATUS_VARIANT } from "@/lib/status";
 import { VISIT_STATUSES, VISIT_STATUS_LABELS, type Visit, type VisitStatus } from "@/types/visit.types";
 
 const DEFAULT_DAYS = 7;
@@ -43,14 +44,6 @@ const duration = (v: Visit) => {
   return h ? `${h}h ${String(mins % 60).padStart(2, "0")}m` : `${mins}m`;
 };
 
-const STATUS_VARIANT: Record<VisitStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  expected: "outline",
-  checked_in: "default",
-  checked_out: "secondary",
-  no_show: "destructive",
-  cancelled: "outline",
-};
-
 const SortHeader: React.FC<{
   column: VisitSortColumn;
   label: string;
@@ -62,9 +55,9 @@ const SortHeader: React.FC<{
   const Icon = !active ? ArrowUpDown : sort.order === "asc" ? ArrowUp : ArrowDown;
   return (
     <TableHead className={className} aria-sort={active ? (sort.order === "asc" ? "ascending" : "descending") : undefined}>
-      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => onSort(column)}>
+      <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-sm hover:text-foreground md:min-h-0" onClick={() => onSort(column)}>
         {label}
-        <Icon className={`h-3.5 w-3.5 ${active ? "" : "opacity-40"}`} aria-hidden />
+        <Icon className={`h-3.5 w-3.5 ${active ? "text-primary" : "opacity-50"}`} aria-hidden />
       </button>
     </TableHead>
   );
@@ -337,7 +330,7 @@ const Reports: React.FC = () => {
                         <TableCell className="hidden md:table-cell">{v.hostId?.name ?? "—"}</TableCell>
                         <TableCell className="hidden max-w-[14rem] truncate xl:table-cell">{v.purpose}</TableCell>
                         <TableCell>
-                          <Badge variant={STATUS_VARIANT[v.status]} className="whitespace-nowrap">{VISIT_STATUS_LABELS[v.status]}</Badge>
+                          <Badge variant={VISIT_STATUS_VARIANT[v.status]} className="whitespace-nowrap">{VISIT_STATUS_LABELS[v.status]}</Badge>
                         </TableCell>
                         <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">{timeOnly(v.checkInAt, timezone)}</TableCell>
                         <TableCell className="hidden whitespace-nowrap tabular-nums xl:table-cell">

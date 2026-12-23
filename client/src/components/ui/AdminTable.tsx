@@ -148,7 +148,7 @@ const AdminTable: React.FC<AdminTableProps> = ({
                 {column.sortable ? (
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1.5 rounded-sm hover:text-foreground"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-sm hover:text-foreground md:min-h-0"
                     onClick={() => handleSort(column.key)}
                   >
                     {column.header}

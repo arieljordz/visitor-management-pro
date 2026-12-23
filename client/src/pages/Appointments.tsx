@@ -2,14 +2,13 @@
 import React, { useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { faUsers } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import AdminCard from "@/components/ui/AdminCard";
 import AppointmentsTable from "@/components/appointments/AppointmentTable";
 import AppointmentStats from "@/components/appointments/AppointmentStats";
 import AppointmentCreateModal from "@/components/appointments/AppointmentCreateModal";
 import { useAppointmentsData } from "@/hooks/useAppointmentsData";
-import { Plus } from "lucide-react";
+import { CalendarDays, Plus } from "lucide-react";
 import Spinner from "@/components/ui/LoadingSpinner";
 import PageHeader from "@/components/common/PageHeader";
 import SearchBar from "@/components/common/SearchBar";
@@ -107,32 +106,27 @@ const Appointments: React.FC = () => {
       : undefined;
 
   if (isLoading) return <Spinner fullscreen message="Loading..." />;
-  if (isError) return <p>Failed to load appointments.</p>;
+  if (isError) return <p className="p-4 text-destructive md:p-6">Failed to load appointments.</p>;
 
   return (
     <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
-        title="Appointments Management"
-        description="Manage and monitor detailed appointment information."
+        title="Appointments"
+        description="Book visits, and approve or decline requests."
       />
 
-      <AppointmentStats
-        totalAppointments={pagination?.total ?? 0}
-        activeAppointments={0}
-        inactiveAppointments={0}
-      />
+      <AppointmentStats />
 
       <AdminCard
-        title="Appointments List"
-        icon={faUsers}
+        title="Appointment list"
+        icon={CalendarDays}
         headerActions={
           (
             <Button
               onClick={() => openCreateModal()}
-              className="bg-primary hover:bg-primary-hover"
             >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Appointment
+              <Plus className="h-4 w-4" />
+              Add appointment
             </Button>
           )
         }
@@ -144,7 +138,7 @@ const Appointments: React.FC = () => {
               <TabsTrigger value="requests" className="gap-2">
                 Requests
                 {!!requestCount && (
-                  <Badge variant="secondary" className="h-5 px-1.5" aria-label={`${requestCount} awaiting a decision`}>
+                  <Badge variant="warning" className="h-5 px-1.5" aria-label={`${requestCount} awaiting a decision`}>
                     {requestCount}
                   </Badge>
                 )}

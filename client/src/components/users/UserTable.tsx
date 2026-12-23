@@ -2,6 +2,7 @@
 import React from "react";
 import { Pencil, Power, PowerOff, Send } from "lucide-react";
 import AdminTable, { Column } from "@/components/ui/AdminTable";
+import RowActionsMenu, { type RowAction } from "@/components/common/RowActionsMenu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatDateInZone } from "@/lib/datetime";
@@ -22,8 +23,8 @@ interface UserTableProps {
 
 const StatusBadge: React.FC<{ user: User }> = ({ user }) => {
   if (!user.isActive) return <Badge variant="destructive">Inactive</Badge>;
-  if (user.invitePending) return <Badge variant="secondary">Invited</Badge>;
-  return <Badge>Active</Badge>;
+  if (user.invitePending) return <Badge variant="warning">Invited</Badge>;
+  return <Badge variant="success">Active</Badge>;
 };
 
 const UserTable: React.FC<UserTableProps> = ({
@@ -37,6 +38,38 @@ const UserTable: React.FC<UserTableProps> = ({
   onToggleStatus,
 }) => {
   const { timezone } = useSite();
+
+  const renderMobileCard = (row: User) => {
+    const actions: RowAction[] = [{ label: "Edit", icon: Pencil, onSelect: () => onEdit(row) }];
+    if (row.invitePending && row.isActive) {
+      actions.push({ label: "Resend invite", icon: Send, onSelect: () => onResendInvite(row) });
+    }
+    if (row.id !== currentUserId) {
+      actions.push({
+        label: row.isActive ? "Deactivate" : "Activate",
+        icon: row.isActive ? PowerOff : Power,
+        onSelect: () => onToggleStatus(row),
+        destructive: row.isActive,
+      });
+    }
+    return (
+      <article className="flex items-start gap-2 rounded-lg border bg-background p-3" aria-label={row.name}>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate font-sans font-medium">{row.name}</h3>
+            <StatusBadge user={row} />
+          </div>
+          <p className="truncate text-sm text-muted-foreground">{row.email}</p>
+          <p className="text-sm">{ROLE_LABELS[row.role]}</p>
+          <p className="text-xs text-muted-foreground">
+            Last sign-in: {row.lastLoginAt ? formatDateInZone(row.lastLoginAt, timezone) : "Never"}
+          </p>
+        </div>
+        <RowActionsMenu label={`Actions for ${row.name}`} actions={actions} />
+      </article>
+    );
+  };
+
   const columns: Column[] = [
     {
       key: "name",
@@ -114,6 +147,7 @@ const UserTable: React.FC<UserTableProps> = ({
       sortDirection={sortDirection}
       onSort={(column) => onSort(column as UserSortColumn)}
       emptyMessage="No users found"
+      renderMobileCard={renderMobileCard}
     />
   );
 };

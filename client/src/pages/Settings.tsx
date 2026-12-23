@@ -10,7 +10,7 @@ const Settings: React.FC = () => {
   const isAdmin = hasRole("admin");
 
   return (
-    <div className="p-4 md:p-6">
+    <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
         title="Settings"
         description={isAdmin ? "Manage your profile, password and site." : "Manage your profile and password."}

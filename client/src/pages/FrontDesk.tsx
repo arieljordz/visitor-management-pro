@@ -6,7 +6,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Camera, Loader2, LogIn, LogOut, Search, UserPlus, X } from "lucide-react";
+import { Camera, Loader2, LogIn, LogOut, ScanLine, Search, UserPlus, X } from "lucide-react";
+import InitialsTile from "@/components/common/InitialsTile";
 import PageHeader from "@/components/common/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,8 @@ import { useSite } from "@/hooks/useSite";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/datetime";
+import { VISIT_STATUS_VARIANT } from "@/lib/status";
+import { cn } from "@/lib/utils";
 import { VISIT_STATUS_LABELS, type LookupResult, type Visit, type WalkInPayload } from "@/types/visit.types";
 import type { Visitor } from "@/types/visitor.types";
 
@@ -43,28 +46,39 @@ const VisitRow: React.FC<{
 }> = ({ visit, timezone, busy, onCheckIn, onCheckOut, highlight, focusAction }) => {
   const when = visit.status === "checked_in" ? visit.checkInAt : visit.expectedAt;
   return (
-    <li className={`flex flex-wrap items-center gap-3 rounded-md border p-3 ${highlight ? "border-primary bg-primary/5" : ""}`}>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          {nameOf(visit.visitorId)}
-          {visit.visitorId?.company && <span className="font-normal text-muted-foreground"> · {visit.visitorId.company}</span>}
-        </p>
-        <p className="text-sm text-muted-foreground sm:truncate">
-          Visiting {visit.hostId?.name ?? "-"} · {visit.purpose}
-          {when && ` · ${visit.status === "checked_in" ? "in since" : "expected"} ${formatDateTime(when, timezone)}`}
-        </p>
+    <li
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5",
+        highlight && "rounded-lg bg-primary/5 px-4 shadow-highlight",
+      )}
+    >
+      <InitialsTile name={nameOf(visit.visitorId)} />
+      <div className="min-w-0 flex-1 md:basis-40">
+        <p className="truncate font-semibold">{nameOf(visit.visitorId)}</p>
+        {visit.visitorId?.company && <p className="truncate text-sm text-muted-foreground">{visit.visitorId.company}</p>}
       </div>
-      <Badge variant={visit.status === "checked_in" ? "default" : "secondary"}>{VISIT_STATUS_LABELS[visit.status]}</Badge>
+      <Badge variant={VISIT_STATUS_VARIANT[visit.status]} className="shrink-0 md:order-1">
+        {VISIT_STATUS_LABELS[visit.status]}
+      </Badge>
+      <div className="min-w-0 text-sm max-md:w-full md:flex-1 md:basis-56">
+        <p className="md:truncate">
+          {visit.purpose} <span className="text-muted-foreground">with</span> {visit.hostId?.name ?? "-"}
+        </p>
+        {when && (
+          <p className="tabular-nums text-muted-foreground">
+            {visit.status === "checked_in" ? "in since" : "expected"} {formatDateTime(when, timezone)}
+          </p>
+        )}
+      </div>
       {visit.status === "expected" && (
-        <Button size={highlight ? "lg" : "sm"} className="max-sm:h-11 max-sm:w-full" disabled={busy} onClick={() => onCheckIn(visit)} autoFocus={focusAction}>
+        <Button className="max-md:w-full md:order-2 md:w-56" disabled={busy} onClick={() => onCheckIn(visit)} autoFocus={focusAction}>
           {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <LogIn className="mr-1 h-4 w-4" />}
           Check in & print badge
         </Button>
       )}
       {visit.status === "checked_in" && (
         <Button
-          size={highlight ? "lg" : "sm"}
-          className="max-sm:h-11 max-sm:w-full"
+          className="max-md:w-full md:order-2 md:w-56"
           variant="outline"
           disabled={busy}
           onClick={() => onCheckOut(visit)}
@@ -189,17 +203,16 @@ const FrontDesk: React.FC = () => {
     <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader title="Front Desk" description="Scan a visitor's QR code, or search by name, email or company." />
 
-      <Card>
-        <CardContent className="space-y-4 pt-6">
+      <div className="space-y-4">
           <form
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               void search(text);
             }}
           >
-            <div className="relative w-full sm:w-auto sm:min-w-[240px] sm:flex-1">
-              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <div className="relative w-full rounded-lg bg-card shadow-highlight lg:w-auto lg:min-w-[20rem] lg:flex-1">
+              <ScanLine className="pointer-events-none absolute left-3.5 top-1/2 h-6 w-6 -translate-y-1/2 text-primary md:left-4" aria-hidden />
               <Input
                 ref={inputRef}
                 autoFocus
@@ -213,32 +226,32 @@ const FrontDesk: React.FC = () => {
                 aria-label="Scan or search"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-12 pl-10 text-lg"
+                className="h-14 rounded-lg border-0 bg-transparent pl-12 pr-12 text-base max-md:h-14 md:h-16 md:pl-14 md:text-xl"
               />
               {text && (
                 <button
                   type="button"
                   onClick={reset}
                   aria-label="Clear search"
-                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
+                  className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
               )}
             </div>
-            <Button type="submit" size="lg" className="flex-1 max-sm:px-3 sm:flex-none" disabled={!text.trim() || searching}>
+            <Button type="submit" size="lg" className="flex-1 max-sm:px-3 lg:h-16 lg:flex-none" disabled={!text.trim() || searching}>
               {searching ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}
               Search
             </Button>
-            <Button type="button" size="lg" variant="outline" className="flex-1 max-sm:px-3 sm:flex-none" onClick={() => setCameraOpen(true)}>
+            <Button type="button" size="lg" variant="secondary" className="flex-1 max-sm:px-3 lg:h-16 lg:flex-none" onClick={() => setCameraOpen(true)}>
               <Camera className="mr-1 h-4 w-4" /> Camera
             </Button>
-            <Button type="button" size="lg" variant="secondary" className="flex-1 max-sm:px-3 sm:flex-none" onClick={() => setWalkIn({ visitor: null, text: "" })}>
+            <Button type="button" size="lg" variant="secondary" className="flex-1 max-sm:px-3 lg:h-16 lg:flex-none" onClick={() => setWalkIn({ visitor: null, text: "" })}>
               <UserPlus className="mr-1 h-4 w-4" /> Walk-in
             </Button>
           </form>
 
-          <div aria-live="polite" className="space-y-4">
+          <div aria-live="polite" className="space-y-4 empty:hidden">
             {tokenVisit && (
               <>
                 {tokenVisit.status === "expected" || tokenVisit.status === "checked_in" ? (
@@ -254,7 +267,7 @@ const FrontDesk: React.FC = () => {
                     />
                   </ul>
                 ) : (
-                  <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                  <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
                     This code belongs to {nameOf(tokenVisit.visitorId)}'s visit, which is{" "}
                     <strong>{VISIT_STATUS_LABELS[tokenVisit.status].toLowerCase()}</strong>. It can't be used to check in.
                   </p>
@@ -264,8 +277,8 @@ const FrontDesk: React.FC = () => {
 
             {result?.match === "search" && result.visits.length > 0 && (
               <section>
-                <h3 className="mb-2 text-sm font-medium text-muted-foreground">Today's visits</h3>
-                <ul className="space-y-2">
+                <h2 className="mb-2 text-lg font-semibold">Today's visits</h2>
+                <ul className={result.visits.length > 1 ? "divide-y rounded-lg border bg-card px-4" : undefined}>
                   {result.visits.map((v, i) => (
                     <VisitRow
                       key={v.id}
@@ -283,10 +296,11 @@ const FrontDesk: React.FC = () => {
 
             {result?.match === "search" && result.visitors.length > 0 && (
               <section>
-                <h3 className="mb-2 text-sm font-medium text-muted-foreground">Known visitors without a visit today</h3>
-                <ul className="space-y-2">
+                <h2 className="mb-2 text-lg font-semibold">Known visitors without a visit today</h2>
+                <ul className="divide-y rounded-lg border bg-card px-4">
                   {result.visitors.map((v) => (
-                    <li key={v.id} className="flex items-center gap-3 rounded-md border p-3">
+                    <li key={v.id} className="flex items-center gap-3 py-3">
+                      <InitialsTile name={nameOf(v)} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{nameOf(v)}</p>
                         <p className="truncate text-sm text-muted-foreground">
@@ -303,7 +317,7 @@ const FrontDesk: React.FC = () => {
             )}
 
             {nothingFound && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed bg-card p-4">
                 <p className="text-sm text-muted-foreground">
                   No one matches "<span className="font-medium text-foreground">{searchedFor}</span>".
                 </p>
@@ -313,22 +327,21 @@ const FrontDesk: React.FC = () => {
               </div>
             )}
           </div>
-        </CardContent>
-      </Card>
+      </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="p-4 pb-3 md:p-6 md:pb-3">
           <CardTitle className="text-lg">
             Expected today {expected.data && <span className="text-muted-foreground">({expected.data.length})</span>}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
           {expected.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : expected.isError ? (
             <p className="text-sm text-destructive">Couldn't load today's visits.</p>
           ) : expected.data?.length ? (
-            <ul className="space-y-2">
+            <ul className="divide-y border-t">
               {expected.data.map((v) => (
                 <VisitRow key={v.id} visit={v} timezone={timezone} busy={busyId === v.id} onCheckIn={checkIn} onCheckOut={checkOut} />
               ))}

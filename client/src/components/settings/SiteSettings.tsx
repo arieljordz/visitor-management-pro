@@ -5,8 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { faBuilding } from "@fortawesome/free-solid-svg-icons";
-import { Loader2 } from "lucide-react";
+import { Building2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import AdminCard from "../ui/AdminCard";
 import { Button } from "../ui/button";
@@ -68,7 +67,7 @@ const SiteSettings: React.FC = () => {
   if (!site) return null;
 
   return (
-    <AdminCard title="Site" icon={faBuilding}>
+    <AdminCard title="Site" icon={Building2}>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField

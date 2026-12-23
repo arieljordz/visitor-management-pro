@@ -1,24 +1,16 @@
 // AppointmentTable.tsx
 import React from "react";
 import AdminTable, { Column } from "@/components/ui/AdminTable";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Ban, Check, Pencil, Trash2, X } from "lucide-react";
 import RowActionsMenu, { type RowAction } from "@/components/common/RowActionsMenu";
 import { formatDateInZone, formatDateTime } from "@/lib/datetime";
+import { APPOINTMENT_STATUS_VARIANT } from "@/lib/status";
 import { useSite } from "@/hooks/useSite";
 import { BREAKPOINTS, useMediaQuery } from "@/hooks/useMobile";
 import { APPOINTMENT_STATUS_LABELS, type Appointment, type AppointmentStatus } from "@/types/appointment.types";
 import type { AppointmentSortColumn } from "@/services/appointments.service";
-
-const STATUS_VARIANT: Record<AppointmentStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  pending: "secondary",
-  approved: "default",
-  declined: "destructive",
-  cancelled: "outline",
-};
 
 interface AppointmentTableProps {
   data: Appointment[];
@@ -78,12 +70,12 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
     const pendingDecision = decide && row.status === "pending";
 
     return (
-      <article className="rounded-lg border bg-card p-3" aria-label={name}>
+      <article className="rounded-lg border bg-background p-3" aria-label={name}>
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="truncate font-medium">{name || "-"}</h4>
-              <Badge variant={STATUS_VARIANT[row.status]}>{APPOINTMENT_STATUS_LABELS[row.status] ?? row.status}</Badge>
+              <Badge variant={APPOINTMENT_STATUS_VARIANT[row.status]}>{APPOINTMENT_STATUS_LABELS[row.status] ?? row.status}</Badge>
             </div>
             <p className="text-sm">{formatDateTime(row.scheduledAt, timezone)}</p>
             <p className="truncate text-sm text-muted-foreground">
@@ -189,7 +181,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
       header: "Status",
       sortable: true,
       render: (_: any, row: Appointment) => (
-        <Badge variant={STATUS_VARIANT[row.status]} title={row.status === "declined" ? row.declineReason : undefined}>
+        <Badge variant={APPOINTMENT_STATUS_VARIANT[row.status]} title={row.status === "declined" ? row.declineReason : undefined}>
           {APPOINTMENT_STATUS_LABELS[row.status] ?? row.status}
         </Badge>
       ),
@@ -206,7 +198,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
           return (
             <div className="flex items-center gap-1">
               {decide && row.status === "pending" && onApprove && (
-                <Button variant="ghost" size="icon" className="text-green-600" title="Approve" aria-label={`Approve ${name}`} disabled={busy} onClick={() => onApprove(row)}>
+                <Button variant="ghost" size="icon" className="text-success" title="Approve" aria-label={`Approve ${name}`} disabled={busy} onClick={() => onApprove(row)}>
                   <Check className="h-4 w-4" />
                 </Button>
               )}
@@ -225,7 +217,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
             <Button
               variant="ghost"
               size="sm"
-              className="text-green-600"
+              className="text-success"
               title="Approve"
               aria-label={`Approve ${name}`}
               disabled={busy}
@@ -263,12 +255,12 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
           <Button
             variant="ghost"
             size="sm"
-            className="text-blue-400"
+            className="text-primary"
             title={row.status === "declined" || row.status === "cancelled" ? "View" : "Edit"}
             aria-label={`Edit ${name}`}
             onClick={() => onEdit(row)}
           >
-            <FontAwesomeIcon icon={faEdit} className="h-4 w-4" />
+            <Pencil className="h-4 w-4" />
           </Button>
           {onDelete && (
             <Button
@@ -279,7 +271,7 @@ const AppointmentTable: React.FC<AppointmentTableProps> = ({
               aria-label={`Delete ${name}`}
               onClick={() => onDelete(row.id)}
             >
-              <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" />
             </Button>
           )}
         </div>

@@ -1,13 +1,11 @@
 // Visitors.tsx
 import React from "react";
-import { faUsers } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import AdminCard from "@/components/ui/AdminCard";
 import VisitorsTable from "@/components/visitors/VisitorTable";
-import VisitorStats from "@/components/visitors/VisitorStats";
 import VisitorCreateModal from "@/components/visitors/VisitorCreateModal";
 import { useVisitorsData } from "@/hooks/useVisitorsData";
-import { Plus } from "lucide-react";
+import { Contact, Plus } from "lucide-react";
 import Spinner from "@/components/ui/LoadingSpinner";
 import PageHeader from "@/components/common/PageHeader";
 import SearchBar from "@/components/common/SearchBar";
@@ -52,31 +50,24 @@ const Visitors: React.FC = () => {
   } = useVisitorsData();
 
   if (isLoading) return <Spinner fullscreen message="Loading..." />;
-  if (isError) return <p>Failed to load visitors.</p>;
+  if (isError) return <p className="p-4 text-destructive md:p-6">Failed to load visitors.</p>;
 
   return (
     <div className="space-y-4 p-4 md:space-y-6 md:p-6">
       <PageHeader
-        title="Visitors Management"
-        description="Manage and monitor detailed visitor information."
-      />
-
-      <VisitorStats
-        totalVisitors={pagination?.total ?? 0}
-        activeVisitors={0}
-        inactiveVisitors={0}
+        title="Visitors"
+        description="Everyone who has visited or been booked, with their contact details."
       />
 
       <AdminCard
-        title="Visitors List"
-        icon={faUsers}
+        title={pagination ? `Visitor list (${pagination.total})` : "Visitor list"}
+        icon={Contact}
         headerActions={
           <Button
             onClick={() => openCreateModal()}
-            className="bg-primary hover:bg-primary-hover"
           >
-            <Plus className="h-4 w-4 mr-1" />
-            Add Visitor
+            <Plus className="h-4 w-4" />
+            Add visitor
           </Button>
         }
       >

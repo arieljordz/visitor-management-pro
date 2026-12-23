@@ -1,7 +1,6 @@
 // Users.tsx
 import React from "react";
-import { faUsers } from "@fortawesome/free-solid-svg-icons";
-import { UserPlus } from "lucide-react";
+import { UserPlus, Users as UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import AdminCard from "@/components/ui/AdminCard";
 import UsersTable from "@/components/users/UserTable";
@@ -45,7 +44,7 @@ const Users: React.FC = () => {
   } = useUsersData();
 
   if (isLoading) return <Spinner fullscreen message="Loading..." />;
-  if (isError) return <p className="p-4 md:p-6">Failed to load users.</p>;
+  if (isError) return <p className="p-4 text-destructive md:p-6">Failed to load users.</p>;
 
   const deactivating = statusTarget?.isActive ?? false;
 
@@ -56,11 +55,11 @@ const Users: React.FC = () => {
       <UserStats stats={stats} />
 
       <AdminCard
-        title="Users List"
-        icon={faUsers}
+        title="User list"
+        icon={UsersIcon}
         headerActions={
-          <Button onClick={openCreateModal} className="bg-primary hover:bg-primary-hover">
-            <UserPlus className="h-4 w-4 mr-1" />
+          <Button onClick={openCreateModal}>
+            <UserPlus className="h-4 w-4" />
             Invite user
           </Button>
         }

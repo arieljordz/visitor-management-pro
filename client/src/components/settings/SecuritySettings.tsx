@@ -2,8 +2,7 @@ import React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { faShieldAlt } from "@fortawesome/free-solid-svg-icons";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import AdminCard from "../ui/AdminCard";
 import { Button } from "../ui/button";
@@ -57,7 +56,7 @@ const SecuritySettings: React.FC = () => {
   };
 
   return (
-    <AdminCard title="Password" icon={faShieldAlt}>
+    <AdminCard title="Password" icon={ShieldCheck}>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           {fields.map(({ name, label, autoComplete, hint }) => (

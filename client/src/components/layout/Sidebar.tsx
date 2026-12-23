@@ -39,7 +39,7 @@ const Sidebar: React.FC = () => {
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     expanded ? "gap-3 px-3" : "justify-center",
                     isActive
-                      ? "bg-primary/15 text-primary"
+                      ? "bg-primary/10 text-primary dark:bg-primary/15"
                       : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
                   )
                 }

@@ -1,7 +1,8 @@
 // components/auth/AuthCard.tsx
 import React from "react";
 import { Building2 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import BuildingArt from "@/components/auth/BuildingArt";
+import ThemeToggle from "@/components/common/ThemeToggle";
 
 interface AuthCardProps {
   title: string;
@@ -10,25 +11,41 @@ interface AuthCardProps {
   footer?: React.ReactNode;
 }
 
-/** Centered card used by every signed-out page. */
+/**
+ * Layout of every signed-out page: a brand panel beside the form from lg up, and
+ * a short brand header above it on smaller screens. The panel is night-time in
+ * both themes (`dark` switches its tokens).
+ */
 const AuthCard: React.FC<AuthCardProps> = ({ title, description, children, footer }) => (
-  <div className="flex min-h-screen items-center justify-center bg-background p-4">
-    <div className="w-full max-w-md space-y-6">
-      <div className="flex items-center justify-center gap-2 text-lg font-semibold">
-        <Building2 className="h-6 w-6 text-primary" aria-hidden />
-        Visitor Management Pro
+  <div className="flex min-h-dvh flex-col bg-background lg:flex-row">
+    <div className="dark flex shrink-0 justify-between gap-4 overflow-hidden border-b bg-background pl-[max(1.5rem,env(safe-area-inset-left))] pr-6 pt-[max(1.5rem,env(safe-area-inset-top))] text-foreground lg:w-[52%] lg:flex-col lg:border-b-0 lg:border-r lg:px-14 lg:pt-12 [@media(max-height:480px)]:max-lg:hidden">
+      <div className="flex min-w-0 flex-col gap-8 pb-6 lg:gap-[12vh] lg:pb-0">
+        <div className="flex items-center gap-3 font-display text-lg font-semibold lg:text-xl">
+          <Building2 className="h-6 w-6 shrink-0 text-live lg:h-7 lg:w-7" aria-hidden />
+          VMS Pro
+        </div>
+        <p className="max-w-[30rem] text-balance font-display text-2xl font-semibold leading-tight tracking-tight lg:text-5xl lg:leading-[1.08]">
+          Know who is in the building.
+        </p>
       </div>
-      <Card>
-        <CardHeader className="text-center">
-          <CardTitle>{title}</CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
-        </CardHeader>
-        <CardContent>
-          {children}
-          {footer && <div className="mt-6 text-center text-sm text-muted-foreground">{footer}</div>}
-        </CardContent>
-      </Card>
+      <BuildingArt className="block w-40 shrink-0 self-end sm:w-48 lg:h-auto lg:max-h-[48vh] lg:w-full lg:max-w-[30rem] lg:shrink lg:self-start" />
     </div>
+
+    <main className="flex min-w-0 flex-1 flex-col px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
+      <div className="flex justify-end">
+        <ThemeToggle />
+      </div>
+      <div className="flex flex-1 justify-center lg:items-center">
+        <div className="w-full max-w-sm space-y-6">
+          <div>
+            <h1 className="text-[1.75rem] font-semibold leading-tight lg:text-3xl">{title}</h1>
+            {description && <p className="mt-2 text-muted-foreground">{description}</p>}
+          </div>
+          {children}
+          {footer && <div className="text-center text-sm text-muted-foreground">{footer}</div>}
+        </div>
+      </div>
+    </main>
   </div>
 );
 

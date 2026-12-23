@@ -1,8 +1,6 @@
 // VisitorTable.tsx
 import React from "react";
 import AdminTable, { Column } from "@/components/ui/AdminTable";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faEdit, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { Button } from "@/components/ui/button";
 import { Pencil, Trash2 } from "lucide-react";
 import RowActionsMenu from "@/components/common/RowActionsMenu";
@@ -33,7 +31,7 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
   const renderMobileCard = (row: Visitor) => {
     const name = nameOf(row);
     return (
-      <article className="flex items-start gap-2 rounded-lg border bg-card p-3" aria-label={name}>
+      <article className="flex items-start gap-2 rounded-lg border bg-background p-3" aria-label={name}>
         <div className="min-w-0 flex-1">
           <h4 className="truncate font-medium">{name}</h4>
           {row.company && <p className="truncate text-sm">{row.company}</p>}
@@ -81,12 +79,12 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
           <Button
             variant="ghost"
             size="sm"
-            className="text-blue-400"
+            className="text-primary"
             aria-label={`Edit ${nameOf(row)}`}
             title="Edit"
             onClick={() => onEdit(row)}
           >
-            <FontAwesomeIcon icon={faEdit} className="h-4 w-4" />
+            <Pencil className="h-4 w-4" />
           </Button>
           <Button
             variant="ghost"
@@ -96,7 +94,7 @@ const VisitorTable: React.FC<VisitorTableProps> = ({
             title="Delete"
             onClick={() => onDelete(row.id)}
           >
-            <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       ),
