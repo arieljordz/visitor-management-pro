@@ -5,11 +5,7 @@ import AuthCard from "@/components/auth/AuthCard";
 
 // There is no self-registration: accounts are created by an admin invite.
 const Auth: React.FC = () => (
-  <AuthCard
-    title="Sign in"
-    description="Use your work email."
-    footer="Need an account? Ask your administrator to send you an invite."
-  >
+  <AuthCard title="Sign in" description="Use your work email.">
     <LoginForm />
   </AuthCard>
 );

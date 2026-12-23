@@ -87,6 +87,9 @@ const LoginForm: React.FC = () => {
           {submitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
+      <p className="border-t pt-6 text-sm text-muted-foreground">
+        Need an account? Ask your administrator to send you an invite.
+      </p>
       <DemoAccounts onSignIn={signInAsDemo} disabled={submitting} />
     </Form>
   );
