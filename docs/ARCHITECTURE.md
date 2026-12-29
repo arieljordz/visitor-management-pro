@@ -33,7 +33,7 @@ Two independent apps, no workspaces:
 | Tests | Vitest + Testing Library |
 
 **Env** (local `client/.env`, production `client/.env.production`; both gitignored, never `client/src/.env`):
-- `VITE_API_BASE_URL`: empty in production (same origin via the Render static site rewrite); `http://localhost:5000` in dev.
+- `VITE_API_BASE_URL`: empty in production (the server serves the web app, so it calls `/api` on its own address); `http://localhost:5000` in dev.
 
 ### Routes
 | Path | Roles |
@@ -76,7 +76,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 
 ## 3. Backend (`server/`)
 
-- Express 5, helmet, cors (allow-list from `CLIENT_URLS`, comma-separated), **cookie-parser**, compression, **express-rate-limit** on `/api/auth/*`.
+- Express 5, helmet, cors (on `/api` only; allow-list from `CLIENT_URLS`, comma-separated), **cookie-parser**, compression, **express-rate-limit** on `/api/auth/*`.
 - Layering: `routes → middleware (auth, role, validate) → controllers (thin) → services (business logic) → models`.
 - Shared pieces, so a rule is written once: `utils/personLookups.ts` (paged lists joined with visitor and host), `utils/transaction.ts` (`inTransaction`), `services/notify.ts` (background emails), `siteTimezone`/`requireSiteId` in `site.service.ts`, `utils/toJSON.ts`, `utils/transitions.ts`.
 - **Transactions:** an approved appointment and its visit are created, edited, cancelled and deleted together through `inTransaction`. MongoDB must therefore be a replica set (Atlas is; see the README for a local one). Emails are sent after the transaction.
@@ -90,6 +90,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 - Logging: `src/utils/logger.ts` (pino or console wrapper); no `console.log` of env or tokens.
 - Jobs: `node-cron` in-process, started from `server.ts` (not in tests). `src/jobs/nightly.ts` runs hourly at :05 and once at startup; for each site, in its own time zone, it checks out visits still `checked_in` from an earlier day (`checkOutAt` = the local midnight ending their check-in day, `checkedOutBy = null`, `autoCheckedOut = true`) and turns visits still `expected` from an earlier day into `no_show`. Hourly rather than at one fixed hour, so every zone's day closes within the hour after its midnight and a missed run is caught up; running it again changes nothing. `runNightly(now)` takes the clock as a parameter for tests.
 - Health: `GET /api/health` → `{ ok: true }`.
+- **Web app:** with `NODE_ENV=production` and a build in `client/dist`, `src/middleware/web.middleware.ts` serves it after the API routes; otherwise the server is the API only. Page addresses return `index.html`. Unknown API addresses, missing files, dotfiles and addresses that cannot be decoded return a 404 with `no-store`. `/assets` (hashed names) is cached for a year, everything else is rechecked (`no-cache`). Pages get their own Content-Security-Policy: only the app's own address, `data:` images (QR codes) and the inline theme script by its hash. **Loading anything from another service means adding it there.** `tests/web.test.ts` covers this with a stand-in build.
 - Tests: Vitest + Supertest + `mongodb-memory-server` (a one-member replica set).
 
 **Env** (local `server/.env`, production `server/.env.production` imported into Render; both gitignored):
@@ -100,7 +101,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 ## 4. Auth
 
 - **Access token:** JWT (15 min), returned in the JSON body, kept **in memory** on the client (not localStorage), sent as `Authorization: Bearer`.
-- **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the browser sees a single origin (the static site's /api rewrite, see §8). On app load the client calls `/api/auth/refresh` to restore the session.
+- **Refresh token:** JWT (7 days), httpOnly, `secure` in production, `sameSite: "lax"`, path `/api/auth`. It works because the web app and the API share one address (see §8). On app load the client calls `/api/auth/refresh` to restore the session.
 - Revocation: access and refresh JWTs carry `tv` (the user's `tokenVersion`). It is bumped on password change, password reset and invite acceptance, which signs out every other session; `PATCH /users/me/password` returns a fresh access token and cookie for the current one.
 - **Invite / reset tokens:** random 32 bytes, stored **hashed** (sha256) with an expiry and `usedAt`, in a `UserToken` collection.
 - Middleware: `protect` (valid JWT, matching `tv`, `isActive`), `restrictTo(...roles)`. Deactivating a user blocks them on their next request.
@@ -198,14 +199,16 @@ QR images are generated server-side with `qrcode` (`utils/qr.ts`), encoding only
 
 ## 8. Deployment
 
-- **Client → Render static site** https://visitor-management-pro-app.onrender.com (root `client/`, build `npm ci && npm run build`, publish `dist`). Redirects/Rewrites, in this order:
-  | Source | Destination | Action |
-  |---|---|---|
-  | `/api/*` | `https://visitor-management-pro.onrender.com/api/*` | Rewrite |
-  | `/*` | `/index.html` | Rewrite |
-
-  The browser only ever talks to the static site's origin, so the refresh cookie is first-party (`onrender.com` is a public suffix, so the two services are different sites and a direct cross-site call would not carry the `sameSite: "lax"` cookie). `VITE_API_BASE_URL` stays unset on Render; production builds then call the same origin (`lib/api.ts` never falls back to localhost in a production build).
-- **Server → Render** web service https://visitor-management-pro.onrender.com (root `server/`, build `npm ci --include=dev && npm run build` because TypeScript is a dev dependency and `NODE_ENV=production` would skip it, start `npm start`, health check `/api/health`). An always-on instance, so the hourly job runs. `TRUST_PROXY` (default 1) is the number of proxies in front of the app; requests come browser → static site rewrite → API service → app, so production uses `2` and `req.ip` (the auth rate limit's key) is the visitor's address rather than the rewrite proxy's. Callers who skip the static site and hit the onrender.com address directly can forge that header to get a fresh rate-limit bucket; passwords and tokens are still checked as usual. The API refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
+- **Web app and API → one Render web service**, branch `main`, root directory empty (with one set, changes outside it do not auto-deploy), health check `/api/health`, on an always-on instance so the hourly job runs.
+  - Build: `npm ci --include=dev --prefix client && npm run build --prefix client && npm ci --include=dev --prefix server && npm run build --prefix server`. `--include=dev` is needed because Vite and TypeScript are dev dependencies and `NODE_ENV=production` would skip them.
+  - Start: `npm start --prefix server`
+  - `NODE_VERSION=22.22.0` is set on Render only. Without a root `package.json` Render takes the first one it finds in a subfolder, and only `server/` names a Node version.
+  - `CLIENT_URLS` and `APP_URL` are both the service's own address. `VITE_API_BASE_URL` stays unset; production builds call `/api` on the same address and never fall back to localhost.
+  - The refresh cookie is first-party, so `sameSite: "lax"` works. `onrender.com` is a public suffix: with the web app and the API on two `onrender.com` addresses the browser would not send it.
+  - `TRUST_PROXY` (default 1) is the number of proxies in front of the app, so `req.ip` (the auth rate limit's key) is the visitor's address. Too low and visitors share one limit; too high and a caller can forge `X-Forwarded-For` to get a fresh one. `2` is carried over from the two-service setup and has to be confirmed on the live address.
+  - The server refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
+  - Until the new address is checked, the previous services stay up: static site https://visitor-management-pro-app.onrender.com and API https://visitor-management-pro.onrender.com.
+- **CI:** `.github/workflows/ci.yml` runs the tests and builds of both apps, and the server's lint, on pull requests and on pushes to `main`. Client lint is left out until its older errors are fixed.
 - **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
 - **Email → Resend**: verify the sending domain in Resend, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.
 - **First admin:** `npm run create-admin` (in `server/`, run from a workstation against the production database). Prompts for email and name, plus the site's name and time zone if no site exists; creates the admin without a password and emails an invite (72 h). It refuses when an active admin already exists. If the email cannot be sent, it prints the one-time link on that terminal instead (never to the app's logs).

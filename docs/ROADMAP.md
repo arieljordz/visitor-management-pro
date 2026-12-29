@@ -250,6 +250,21 @@ Same folders, URLs and response formats.
 - Toasts are now hidden in print, so the update notice cannot land on a badge.
 - Tests: client 83. Lint: client 19 errors, all older. Build passes.
 
+## Phase 12 — One Render service
+- [x] The server serves the built web app in production; API only in development or without a build
+- [x] Real 404s, caching, page security headers; CORS on `/api` only
+- [x] Tests for the above without a frontend build; GitHub checks (`.github/workflows/ci.yml`)
+- [x] Deploy docs for one service (replaces Phase 7's two addresses and the Vercel notes)
+- [ ] Deploy the new service and check it: `TRUST_PROXY`, headers, sign-in, then Phase 7's smoke test
+- [ ] Delete the old static site and API service
+
+**Acceptance:** pages, refresh, sign-in and the API work on one address, and the old services are gone.
+
+**Notes (Phase 12, 2026-12-30):**
+- Before this, the live web app called the API's address directly (the `/api` rewrite was not active), so browsers should not have sent the refresh cookie on a reload (inferred, not checked with a sign-in).
+- Checked in Chrome on a local production build with a throwaway database: sign-in, reload on every main page, check-in, badge, camera view, CSV, service worker, sign-out.
+- Tests: server 263, client 83. Lint: server 0 errors; client 19 errors, all older.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)

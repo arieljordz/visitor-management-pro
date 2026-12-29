@@ -12,6 +12,7 @@ Visitor Management Pro: pre-registration, front-desk check-in/out, host notifica
 - `client/`: React 18 + TS + Vite 5, shadcn/ui, Tailwind, React Query, react-router v6. Dev on :8080.
 - `server/`: Express 5 + TS + Mongoose 8. Dev on :5000.
 - There is no root package.json; run commands inside each app.
+- In production the server also serves `client/dist` (one Render service); see `docs/ARCHITECTURE.md` §8.
 
 ## Commands
 ```

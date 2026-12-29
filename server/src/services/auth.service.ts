@@ -40,7 +40,7 @@ export const verifyRefreshToken = (token: string): TokenPayload =>
 
 /**
  * httpOnly refresh cookie, scoped to /api/auth. sameSite=lax works because in production the
- * browser only talks to the web app origin (its /api rewrite), and in dev both apps are on localhost.
+ * web app and the API share one address, and in dev both are on localhost.
  */
 export const refreshCookieOptions = (): CookieOptions => ({
   httpOnly: true,
