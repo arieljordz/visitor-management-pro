@@ -30,6 +30,6 @@ cd client && npm test && npm run lint && npm run build
 - Client HTTP only via `src/lib/api.ts`; forms with react-hook-form + zod; toasts with sonner; icons with lucide.
 - Email only through the `EmailProvider` interface (`console` in dev/test). Email failures never fail a request.
 - Times are stored in UTC and displayed in the site's timezone.
-- Never commit `.env` files. The only one is `server/.env` (local development); production values live in Render's dashboard. The client needs none. When adding a variable, add it to `server/.env`, to Render and to the Env list in `docs/ARCHITECTURE.md`.
+- Never commit `.env` files. `server/.env` is for local development; `server/.env.production` is only for importing into Render, and the app does not read it. The client needs none. When adding a variable, add it to both files, to Render and to the Env list in `docs/ARCHITECTURE.md`.
 - No personal data in URLs, QR codes or logs.
 - When a phase changes an endpoint, field or env var, update `docs/ARCHITECTURE.md` and tick `docs/ROADMAP.md`.

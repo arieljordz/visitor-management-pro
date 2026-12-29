@@ -93,7 +93,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 - **Web app:** with `NODE_ENV=production` and a build in `client/dist`, `src/middleware/web.middleware.ts` serves it after the API routes; otherwise the server is the API only. Page addresses return `index.html`. Unknown API addresses, missing files, dotfiles and addresses that cannot be decoded return a 404 with `no-store`. `/assets` (hashed names) is cached for a year, everything else is rechecked (`no-cache`). Pages get their own Content-Security-Policy: only the app's own address, `data:` images (QR codes) and the inline theme script by its hash. **Loading anything from another service means adding it there.** `tests/web.test.ts` covers this with a stand-in build.
 - Tests: Vitest + Supertest + `mongodb-memory-server` (a one-member replica set).
 
-**Env** (local `server/.env`, gitignored; production values are set in Render's dashboard):
+**Env** (local `server/.env`; `server/.env.production` holds the values to import into Render; both gitignored):
 `NODE_ENV, PORT, TRUST_PROXY, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
 
 `JWT_SECRET` and `JWT_REFRESH_SECRET` must be at least 32 characters. The legacy `CLIENT_URL` is read only when `CLIENT_URLS` is empty (kept so existing deployments keep working until their dashboards are updated); outside production, `http://localhost:8080` is always allowed.
@@ -199,15 +199,15 @@ QR images are generated server-side with `qrcode` (`utils/qr.ts`), encoding only
 
 ## 8. Deployment
 
-- **Web app and API → one Render web service**, branch `main`, root directory empty (with one set, changes outside it do not auto-deploy), health check `/api/health`, on an always-on instance so the hourly job runs.
+- **Web app and API → one Render web service**, https://visitor-management-pro.onrender.com, branch `main`, root directory empty (with one set, changes outside it do not auto-deploy), health check `/api/health`, on an always-on instance so the hourly job runs.
   - Build: `npm ci --include=dev --prefix client && npm run build --prefix client && npm ci --include=dev --prefix server && npm run build --prefix server`. `--include=dev` is needed because Vite and TypeScript are dev dependencies and `NODE_ENV=production` would skip them.
   - Start: `npm start --prefix server`
   - `NODE_VERSION=22.22.0` is set on Render only. Without a root `package.json` Render takes the first one it finds in a subfolder, and only `server/` names a Node version.
   - `CLIENT_URLS` and `APP_URL` are both the service's own address. `VITE_API_BASE_URL` stays unset; production builds call `/api` on the same address and never fall back to localhost.
   - The refresh cookie is first-party, so `sameSite: "lax"` works. `onrender.com` is a public suffix: with the web app and the API on two `onrender.com` addresses the browser would not send it.
-  - `TRUST_PROXY` (default 1) is the number of proxies in front of the app, so `req.ip` (the auth rate limit's key) is the visitor's address. Too low and visitors share one limit; too high and a caller can forge `X-Forwarded-For` to get a fresh one. `2` is carried over from the two-service setup and has to be confirmed on the live address.
+  - `TRUST_PROXY` (default 1) is the number of proxies in front of the app, so `req.ip` (the auth rate limit's key) is the visitor's address. Too low and visitors share one limit; too high and a caller can forge `X-Forwarded-For` to get a fresh one. Production uses `3`, checked on the live address: repeated requests share one count, and a forged `X-Forwarded-For` does not start a new one (with `2` the count was split across Render's own addresses). Check again if the hosting changes or a proxy such as Cloudflare is added in front.
   - The server refuses to start when `RENDER` is set and `NODE_ENV` is not `production` (development mode returns stack traces and allows localhost origins).
-  - Until the new address is checked, the previous services stay up: static site https://visitor-management-pro-app.onrender.com and API https://visitor-management-pro.onrender.com.
+  - Addresses with incomplete percent-encoding (such as `/%E0%A4%A`) get a 520 from Render's network and never reach the app, which would answer 404.
 - **CI:** `.github/workflows/ci.yml` runs the tests and builds of both apps, and the server's lint, on pull requests and on pushes to `main`. Client lint is left out until its older errors are fixed.
 - **DB → MongoDB Atlas** (new credentials after rotation). Seed with `npm run seed` (dev only). Data from before Phase 3 must be upgraded once with `npm run migrate:sites -- --yes --timezone=<IANA zone>` after a backup: it creates the default site, links users, visitors and appointments to it, renames `visitDate` → `scheduledAt`, sets `createdBy`, and rebuilds indexes (dropping the old unique visitor email). It is idempotent; the API logs a warning at startup while any user has no site.
 - **Email → Resend**: verify the sending domain in Resend, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` on Render.

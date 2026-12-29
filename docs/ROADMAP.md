@@ -255,14 +255,18 @@ Same folders, URLs and response formats.
 - [x] Real 404s, caching, page security headers; CORS on `/api` only
 - [x] Tests for the above without a frontend build; GitHub checks (`.github/workflows/ci.yml`)
 - [x] Deploy docs for one service (replaces Phase 7's two addresses and the Vercel notes)
-- [ ] Deploy the new service and check it: `TRUST_PROXY`, headers, sign-in, then Phase 7's smoke test
-- [ ] Delete the old static site and API service
+- [x] Deploy the service at https://visitor-management-pro.onrender.com and check it from outside: pages, caching, headers, 404s, allowed origins, `TRUST_PROXY=3`
+- [x] Delete the old static site and API service
+- [ ] Phase 7's smoke test with a real account on the new address
+- [ ] Real `RESEND_API_KEY` and `EMAIL_FROM` in Render
+- [ ] Disable the public test accounts, or change their passwords, before real use
 
 **Acceptance:** pages, refresh, sign-in and the API work on one address, and the old services are gone.
 
 **Notes (Phase 12, 2026-12-30):**
 - Before this, the live web app called the API's address directly (the `/api` rewrite was not active), so browsers should not have sent the refresh cookie on a reload (inferred, not checked with a sign-in).
 - Checked in Chrome on a local production build with a throwaway database: sign-in, reload on every main page, check-in, badge, camera view, CSV, service worker, sign-out.
+- Live check without signing in: everything passed except `/%E0%A4%A`, which Render's network answers with a 520 before it reaches the app.
 - Tests: server 263, client 83. Lint: server 0 errors; client 19 errors, all older.
 
 ---
