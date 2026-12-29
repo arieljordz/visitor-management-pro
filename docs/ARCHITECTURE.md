@@ -32,8 +32,8 @@ Two independent apps, no workspaces:
 | QR scan (webcam) | `html5-qrcode` 2.3.8, loaded on demand when the camera dialog opens (its own chunk). A USB/Bluetooth scanner needs nothing: it types into the front-desk box and presses Enter |
 | Tests | Vitest + Testing Library |
 
-**Env** (local `client/.env`, production `client/.env.production`; both gitignored, never `client/src/.env`):
-- `VITE_API_BASE_URL`: empty in production (the server serves the web app, so it calls `/api` on its own address); `http://localhost:5000` in dev.
+**Env** (optional, no file needed):
+- `VITE_API_BASE_URL`: overrides the API address. Leave it unset: development calls `http://localhost:5000`, and production builds call `/api` on their own address (the server serves the web app). A `client/.env` file also applies to production builds, so a localhost address there would end up in them.
 
 ### Routes
 | Path | Roles |
@@ -93,7 +93,7 @@ Supported from 360 px phones to desktops, using Tailwind's default breakpoints (
 - **Web app:** with `NODE_ENV=production` and a build in `client/dist`, `src/middleware/web.middleware.ts` serves it after the API routes; otherwise the server is the API only. Page addresses return `index.html`. Unknown API addresses, missing files, dotfiles and addresses that cannot be decoded return a 404 with `no-store`. `/assets` (hashed names) is cached for a year, everything else is rechecked (`no-cache`). Pages get their own Content-Security-Policy: only the app's own address, `data:` images (QR codes) and the inline theme script by its hash. **Loading anything from another service means adding it there.** `tests/web.test.ts` covers this with a stand-in build.
 - Tests: Vitest + Supertest + `mongodb-memory-server` (a one-member replica set).
 
-**Env** (local `server/.env`, production `server/.env.production` imported into Render; both gitignored):
+**Env** (local `server/.env`, gitignored; production values are set in Render's dashboard):
 `NODE_ENV, PORT, TRUST_PROXY, MONGODB_URI, CLIENT_URLS, APP_URL, JWT_SECRET, JWT_EXPIRES_IN, JWT_REFRESH_SECRET, JWT_REFRESH_EXPIRES_IN, BCRYPT_SALT_ROUNDS, EMAIL_PROVIDER (console|resend), RESEND_API_KEY, EMAIL_FROM`
 
 `JWT_SECRET` and `JWT_REFRESH_SECRET` must be at least 32 characters. The legacy `CLIENT_URL` is read only when `CLIENT_URLS` is empty (kept so existing deployments keep working until their dashboards are updated); outside production, `http://localhost:8080` is always allowed.

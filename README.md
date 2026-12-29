@@ -10,7 +10,7 @@ Pre-registration, front-desk check-in/out, host arrival notifications, printable
 - **Database:** MongoDB Atlas
 
 ## Local setup
-1. Create `server/.env` and `client/.env` (both gitignored). Variable names are listed under **Env** in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the JWT secrets need 32+ random characters (`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`). The client needs only `VITE_API_BASE_URL=http://localhost:5000`.
+1. Create `server/.env` (gitignored). Variable names are listed under **Env** in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the JWT secrets need 32+ random characters (`node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`). The client needs no env file: in development it calls http://localhost:5000.
 2. Point `MONGODB_URI` at Atlas, or run MongoDB locally as a replica set, which transactions need: `mongod --replSet rs0`, then once `mongosh --eval "rs.initiate()"`.
 3. In `server/`: `npm install`, then `npm run seed`, then `npm run dev`
 4. In `client/`: `npm install`, then `npm run dev`, and open http://localhost:8080
