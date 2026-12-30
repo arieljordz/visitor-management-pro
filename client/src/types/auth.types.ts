@@ -19,4 +19,6 @@ export interface AuthState {
   user: User | null;
   status: AuthStatus;
   error: string | null;
+  /** The user chose to log out, rather than the session ending by itself. */
+  loggedOut?: boolean;
 }

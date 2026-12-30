@@ -20,12 +20,13 @@ export const test = base.extend({
   },
 });
 
-export const signIn = async (page: Page, role: Role) => {
-  await page.goto("/login");
+/** `stay` signs in on the login page already open, keeping the page the app will return to. */
+export const signIn = async (page: Page, role: Role, { stay = false } = {}) => {
+  if (!stay) await page.goto("/login");
   await page.getByLabel("Email address").fill(data.users[role].email);
   await page.getByLabel("Password", { exact: true }).fill(data.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  // Not a page heading: after a logout the app returns to the page that was open before it.
+  // Not a page heading: the app may return to a page that was opened while signed out.
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 };
 

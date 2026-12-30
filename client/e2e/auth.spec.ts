@@ -23,3 +23,20 @@ test("signing in survives a reload, and signing out ends the session", async ({ 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test("after a logout, the next person starts on the dashboard", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/users");
+  await signOut(page);
+
+  await signIn(page, "host");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+});
+
+test("a link opened while signed out is shown after signing in", async ({ page }) => {
+  await page.goto("/appointments?view=requests");
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(page, "host", { stay: true });
+  await expect(page).toHaveURL(/\/appointments\?view=requests$/);
+});

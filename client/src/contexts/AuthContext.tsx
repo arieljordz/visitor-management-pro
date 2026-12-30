@@ -11,6 +11,8 @@ interface AuthContextType {
   error: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Signed out through "Logout", so the next sign-in starts fresh (see ProtectedRoute). */
+  loggedOut: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   acceptInvite: (token: string, password: string, name?: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -24,7 +26,7 @@ type AuthAction =
   | { type: "AUTH_LOADING" }
   | { type: "AUTH_SUCCESS"; payload: User }
   | { type: "AUTH_FAILURE"; payload: string }
-  | { type: "AUTH_LOGOUT" }
+  | { type: "AUTH_LOGOUT"; byUser?: boolean }
   | { type: "CLEAR_ERROR" };
 
 // The session is restored on mount, so guards wait ("loading") instead of redirecting.
@@ -39,7 +41,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
     case "AUTH_FAILURE":
       return { user: null, status: "error", error: action.payload };
     case "AUTH_LOGOUT":
-      return { user: null, status: "unauthenticated", error: null };
+      return { user: null, status: "unauthenticated", error: null, loggedOut: !!action.byUser };
     case "CLEAR_ERROR":
       return { ...state, error: null };
     default:
@@ -91,7 +93,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       await authService.logout();
     } finally {
-      dispatch({ type: "AUTH_LOGOUT" });
+      dispatch({ type: "AUTH_LOGOUT", byUser: true });
     }
   }, []);
 
@@ -108,6 +110,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     error: state.error,
     isLoading: state.status === "loading",
     isAuthenticated: state.status === "authenticated" && !!state.user,
+    loggedOut: !!state.loggedOut,
     login,
     acceptInvite,
     logout,

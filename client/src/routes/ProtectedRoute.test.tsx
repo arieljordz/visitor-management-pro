@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProtectedRoute from "./ProtectedRoute";
 import { PAGE_ROLES, canAccess } from "@/lib/access";
@@ -12,11 +12,21 @@ const signedInAs = (role: UserRole) => {
   auth.current = { isLoading: false, isAuthenticated: true, user: { id: "u1", name: "Test", role } };
 };
 
+const LoginPage = () => {
+  const from = (useLocation().state as { from?: { pathname: string } } | null)?.from;
+  return (
+    <>
+      <p>login page</p>
+      <p>returns to {from?.pathname ?? "nowhere"}</p>
+    </>
+  );
+};
+
 const renderUsersRoute = () =>
   render(
     <MemoryRouter initialEntries={["/users"]}>
       <Routes>
-        <Route path="/login" element={<p>login page</p>} />
+        <Route path="/login" element={<LoginPage />} />
         <Route
           path="/users"
           element={
@@ -38,6 +48,13 @@ describe("ProtectedRoute", () => {
     auth.current = { isLoading: false, isAuthenticated: false, user: null };
     renderUsersRoute();
     expect(screen.getByText("login page")).toBeInTheDocument();
+    expect(screen.getByText("returns to /users")).toBeInTheDocument();
+  });
+
+  it("forgets the page after a logout", () => {
+    auth.current = { isLoading: false, isAuthenticated: false, loggedOut: true, user: null };
+    renderUsersRoute();
+    expect(screen.getByText("returns to nowhere")).toBeInTheDocument();
   });
 
   it("shows a 403 page to a receptionist on /users", () => {
