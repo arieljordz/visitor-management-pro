@@ -1,0 +1,10 @@
+{
+  "port": 4173,
+  "password": "E2e-Only-12345",
+  "users": {
+    "admin": { "name": "Ada Admin", "email": "admin@e2e.test" },
+    "receptionist": { "name": "Rita Reception", "email": "reception@e2e.test" },
+    "host": { "name": "Hugo Host", "email": "host@e2e.test" }
+  },
+  "expectedVisitor": { "firstname": "Elena", "lastname": "Expected", "email": "elena@visitor.test", "company": "Acme Corp" }
+}

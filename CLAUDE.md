@@ -21,6 +21,8 @@ cd server && npm test         # Vitest + Supertest + mongodb-memory-server
 cd server && npm run seed     # reset local DB with demo site/users/visitors
 cd client && npm run dev      # web app
 cd client && npm test && npm run lint && npm run build
+cd client && npm run test:e2e              # builds, then Playwright, one test at a time
+cd client && npm run test:e2e:quick -- auth  # one spec, on the last build (rebuild after client changes)
 ```
 
 ## Conventions

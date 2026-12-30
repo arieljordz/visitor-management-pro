@@ -30,7 +30,7 @@ Two independent apps, no workspaces:
 | Toasts | **sonner only** (remove react-toastify) |
 | HTTP | **one shared API client** `src/lib/api.ts`: base URL, Bearer header, one retry on 401 via `/api/auth/refresh`, typed errors. All `services/*.ts` use it. |
 | QR scan (webcam) | `html5-qrcode` 2.3.8, loaded on demand when the camera dialog opens (its own chunk). A USB/Bluetooth scanner needs nothing: it types into the front-desk box and presses Enter |
-| Tests | Vitest + Testing Library |
+| Tests | Vitest + Testing Library; Playwright in `client/e2e` (Chromium, one test at a time) against `server/tests/helpers/e2e-server.ts`, which serves the built app and API on an in-memory MongoDB and never uses the database in `server/.env` |
 
 **Env** (optional, no file needed):
 - `VITE_API_BASE_URL`: overrides the API address. Leave it unset: development calls `http://localhost:5000`, and production builds call `/api` on their own address (the server serves the web app). A `client/.env` file also applies to production builds, so a localhost address there would end up in them.
