@@ -240,7 +240,7 @@ Same folders, URLs and response formats.
 - [x] Web app manifest and icons (192, 512, maskable, Apple)
 - [x] Service worker for the app's own files; nothing from `/api` is cached
 - [x] "Update" toast after a deploy instead of an automatic reload
-- [x] "Install app" in the account menu, with instructions on iPhone and iPad
+- [x] "Install app" button in the header and on the signed-out pages (first in the account menu, moved 2026-12-31), with instructions on iPhone and iPad
 - [ ] Install from the production address on a computer and a phone
 
 **Acceptance:** the app installs from the production address, opens in its own window, and picks up a new deploy through the toast.

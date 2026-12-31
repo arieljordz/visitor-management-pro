@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AppLayout from "./AppLayout";
+import { listenForInstallPrompt } from "@/lib/installPrompt";
 import { resetViewport, setViewportWidth } from "@/test/viewport";
 
 const auth = vi.hoisted(() => ({ role: "admin" }));
@@ -98,6 +99,18 @@ describe("AppLayout responsive shell", () => {
 
     renderApp();
     expect(sidebar()).toHaveClass("w-16");
+  });
+
+  it("shows an install button in the header once the browser offers installation", () => {
+    listenForInstallPrompt();
+    renderApp();
+    expect(screen.queryByRole("button", { name: "Install app" })).not.toBeInTheDocument();
+
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    act(() => void window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), { prompt })));
+    fireEvent.click(screen.getByRole("button", { name: "Install app" }));
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Install app" })).not.toBeInTheDocument();
   });
 
   it("has no header search box", () => {

@@ -2,6 +2,7 @@
 import React from "react";
 import { Building2 } from "lucide-react";
 import BuildingArt from "@/components/auth/BuildingArt";
+import InstallButton from "@/components/common/InstallButton";
 import ThemeToggle from "@/components/common/ThemeToggle";
 
 interface AuthCardProps {
@@ -32,7 +33,8 @@ const AuthCard: React.FC<AuthCardProps> = ({ title, description, children, foote
     </div>
 
     <main className="flex min-w-0 flex-1 flex-col px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-1 md:gap-2">
+        <InstallButton />
         <ThemeToggle />
       </div>
       {/* A page with an expandable panel (test accounts) holds its position, so opening it does not move the row. */}

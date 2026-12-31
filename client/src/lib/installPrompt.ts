@@ -1,5 +1,5 @@
 // lib/installPrompt.ts
-// Keeps the browser's install offer (Chrome, Edge, Android) until someone picks "Install app".
+// Keeps the browser's install offer (Chrome, Edge, Android) until someone clicks "Install app".
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
