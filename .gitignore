@@ -12,6 +12,10 @@ coverage/
 .env
 .env.*
 
+# Backups made by `npm run backup`: they hold personal data and password hashes
+backups/
+*.jsonl.gz
+
 # Logs
 logs/
 *.log

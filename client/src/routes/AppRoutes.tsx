@@ -18,6 +18,7 @@ import FrontDesk from "@/pages/FrontDesk";
 import OnSite from "@/pages/OnSite";
 import VisitBadge from "@/pages/VisitBadge";
 import Reports from "@/pages/Reports";
+import Backup from "@/pages/Backup";
 import NotFound from "@/pages/NotFound";
 
 const publicPage = (element: React.ReactNode) => <PublicRoute>{element}</PublicRoute>;
@@ -45,6 +46,7 @@ const AppRoutes: React.FC = () => (
     <Route path="/visitors" element={page(<Visitors />, PAGE_ROLES.visitors)} />
     <Route path="/appointments" element={page(<Appointments />, PAGE_ROLES.appointments)} />
     <Route path="/reports" element={page(<Reports />, PAGE_ROLES.reports)} />
+    <Route path="/backup" element={page(<Backup />, PAGE_ROLES.backup)} />
     <Route path="/settings" element={page(<Settings />, PAGE_ROLES.settings)} />
 
     {/* Catch-all */}

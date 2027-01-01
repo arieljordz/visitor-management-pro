@@ -14,6 +14,7 @@ export const PAGE_ROLES = {
   visitors: ["admin", "receptionist"],
   reports: ["admin", "receptionist"],
   users: ["admin"],
+  backup: ["admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type PageKey = keyof typeof PAGE_ROLES;

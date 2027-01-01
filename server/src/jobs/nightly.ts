@@ -11,6 +11,7 @@ import cron, { type ScheduledTask } from "node-cron";
 import Site from "../models/Site.model";
 import Visit from "../models/Visit.model";
 import { env } from "../config/env";
+import { beginWrite } from "../services/backup/state";
 import { logger } from "../utils/logger";
 import { dayRangeInZone, startOfDayInZone } from "../utils/timezone";
 
@@ -58,12 +59,15 @@ let running = false;
 const runLogged = async () => {
   if (running) return; // a slow run is still going; the next tick will catch up
   running = true;
+  let end: (() => void) | undefined;
   try {
+    end = await beginWrite(); // refused while a backup is being restored; the next hour catches up
     const r = await runNightly();
     if (r.autoCheckedOut || r.noShows) logger.info("Nightly job", { ...r });
   } catch (err) {
     logger.error("Nightly job failed", { message: (err as Error).message });
   } finally {
+    end?.();
     running = false;
   }
 };

@@ -7,6 +7,7 @@
 import mongoose from "mongoose";
 import { env } from "../config/env";
 import { migrateToSites } from "../migrations/sites";
+import { assertNoRestore } from "../services/backup/state";
 import { isValidTimeZone } from "../utils/timezone";
 
 const isLocalUri = (uri: string) => /^mongodb(\+srv)?:\/\/([^@/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//.test(uri);
@@ -28,6 +29,7 @@ async function main() {
   }
 
   await mongoose.connect(env.MONGODB_URI);
+  await assertNoRestore(mongoose.connection.db);
   console.log(`Migrating ${hostOf(env.MONGODB_URI)} ...`);
   const result = await migrateToSites({ timezone, siteName: arg("name") });
   console.log(

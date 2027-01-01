@@ -47,6 +47,7 @@ Two independent apps, no workspaces:
 | `/visitors` | admin, receptionist |
 | `/reports` (visit history, filters, CSV export) | admin, receptionist |
 | `/users` | admin |
+| `/backup` (download and restore) | admin |
 | `/settings` | all (site section admin only) |
 
 The role table lives in `client/src/lib/access.ts` (`PAGE_ROLES`); `ProtectedRoute roles=…` and the sidebar both read it. A signed-in user without the role sees a 403 page instead of a redirect.
@@ -185,7 +186,22 @@ The maps live in `server/src/utils/transitions.ts` (mirrored for the UI in `clie
 | `GET /visits/:id/badge` | admin, receptionist | `{visitorName, company, hostName, purpose, date, siteName, timezone, labelSize, qr, status, type, visitId}`. `409` unless the visit is expected or checked in |
 | `GET /visits/export.csv` | admin, receptionist | Same filters and sort as `GET /visits`, no paging (up to 50,000 rows; `X-Truncated: true` beyond). Columns: Date, Visitor, Company, Email, Phone, Host, Purpose, Type, Status, Expected, Checked in, Checked out, Minutes on site, Auto check-out. For Excel: UTF-8 with a BOM, CRLF line ends, RFC 4180 quoting, times as `YYYY-MM-DD HH:mm` in the site's zone, and a leading `'` on any cell starting with `= + - @` (so a phone like `+63…` shows as `'+63…`; this blocks formula injection). `Content-Disposition: attachment; filename="visits-<from>-to-<to>.csv"` (dates only) and `X-Row-Count`; CORS exposes both. The client fetches it with the Bearer token (`api.download`) and saves the Blob |
 | `GET /dashboard/summary` | all (scoped for hosts) | `{scope: "site" | "host", timezone, counts: {onSiteNow, expectedToday, checkedInToday, noShowsThisWeek, pendingApprovals}, expectedToday, recentCheckIns}`. Days and the Monday-start week are the site's; "expected today" counts visits still `expected`; the two lists hold up to 10 visits each (soonest expected first, newest check-in first). Hosts get only their own visitors and requests |
+| `GET /backup/status` | admin | `{running, phase: "loading" \| "ready" \| null, done, total, last: {id, ok, message, finishedAt}}` |
+| `POST /backup/download` | admin | Body `{password}`. Streams the file; a failure halfway breaks the connection. A wrong password is a `400` and counts towards the sign-in rate limit |
+| `POST /backup/check` | admin | The body is the file (`application/gzip`, max 50 MB). Reads and checks all of it; returns `{createdAt, tables: [{name, now, backup}]}` and changes nothing |
+| `POST /backup/confirm` | admin | Body `{password, confirm: "RESTORE"}`. Returns a `ticket` for one restore within 5 minutes |
+| `POST /backup/restore` | admin | The body is the file, the ticket is in `X-Restore-Ticket`. `202 {id}` once started; follow it in `/backup/status` |
 | `GET/PATCH /sites/:id` | admin (GET: all) | non-admins can read only their own site; PATCH takes `name`, `address`, `timezone` (IANA, validated), `badgeLabelSize` |
+
+### Backup and restore (`services/backup/`)
+- **File** (`format.ts`): gzipped JSON Lines. The header holds the app, format version, time and record counts; every other line is `[collection, record]` in canonical Extended JSON, which keeps exact types. It is read from one snapshot session.
+- **What is in it** (`tables.ts`): every collection except `usertokens`, with a strict zod schema, the relations and the unique values of each. **A new collection or field must be added there** (`tests/backup.test.ts` fails otherwise); if older files lack something required, also raise `FORMAT_VERSION` and add a step to `UPGRADES`.
+- **Restore** (`restore.ts`, `state.ts`): the file is loaded into `restoretmp_<id>_*` collections, with their indexes, while it is checked again. Then the lock is marked `ready`, and each collection is renamed over the real one. A single transaction would not do: MongoDB limits them to 60 seconds by default.
+- **Lock:** one document in `restorestate`, in the database because several servers can share it, renewed every 2 seconds. `restoreGate` refuses every change meanwhile with a `503`, the hourly job skips its run, and scripts that write refuse to start. Reads are also refused for the moment of the swap. Token refresh, logout and `/visits/lookup` go on.
+- **Interrupted:** at startup, before accepting requests, a `ready` restore is finished. One still `loading` is removed once its lock has not been renewed for 30 seconds, by any running server (checked every 15 seconds).
+- **Accounts:** current admins are kept as they are, matched by id, then by email (records in the file then point to the current account; its site changes only if the backup does not have it). Everyone else gets a new `tokenVersion`, which ends their sessions. `usertokens` is emptied. Statuses are restored as they were; the hourly job then closes past days as usual.
+- **Devices:** every API answer has `X-Data-Version`, the id of the last successful restore. When it changes, the web app reloads (`client/src/lib/dataVersion.ts`); an idle one asks `/api/health` every minute.
+- **Hosting:** uploads may take 15 minutes (`server.requestTimeout`). Render documents a limit of 100 minutes per request and no upload size. The restore itself runs in the background, so no request waits for it.
 
 ## 7. Email
 

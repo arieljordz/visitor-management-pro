@@ -6,6 +6,7 @@ import { logger } from "./utils/logger";
 import User from "./models/User.model";
 import Visit from "./models/Visit.model";
 import { startJobs } from "./jobs/nightly";
+import { recoverAtStartup, watchRestores } from "./services/backup";
 
 /** Data from before Phase 3 needs `npm run migrate:sites`; say so at startup instead of failing later. */
 async function warnIfSitesNotMigrated() {
@@ -29,6 +30,8 @@ async function warnIfVisitIndexesFailed() {
 async function startServer() {
   try {
     await connectDB(env.MONGODB_URI);
+    await recoverAtStartup(); // before any request: finish or remove an interrupted restore
+    watchRestores();
     await warnIfSitesNotMigrated();
     await warnIfVisitIndexesFailed();
     startJobs();
@@ -36,6 +39,9 @@ async function startServer() {
     const server = app.listen(env.PORT, () => {
       logger.info(`Server running in ${env.NODE_ENV} mode on port ${env.PORT}`);
     });
+
+    // A slow connection gets 15 minutes to upload a backup (the default is 5).
+    server.requestTimeout = 15 * 60 * 1000;
 
     process.on("unhandledRejection", (err: Error) => {
       logger.error("Unhandled promise rejection", { message: err?.message });

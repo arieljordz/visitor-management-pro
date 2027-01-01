@@ -38,6 +38,22 @@ Production: one **Render web service** builds both apps; the server answers `/ap
 6. **Sample data (optional):** `npm run sample-data` adds sample hosts, visitors, appointments and visits to the site, without deleting anything or sending email; sample hosts have no password, so nobody can sign in as them. `npm run sample-data -- --remove` deletes exactly that data again. Never use `npm run seed` on production: it wipes the database and creates logins with a published password.
 7. **Smoke test** on the new address: sign in · reload (stays signed in) · invite a user · pre-register a visitor (invitation email with QR) · check in at the front desk · print the badge · check out · export the CSV from Reports.
 
+## Backup and restore
+
+**In the app** (admins, **Backup** in the menu): download a backup, or restore one. Restoring replaces all data, never merges: choose the file, compare the counts, download the current data as your way back, then type RESTORE. Until it ends, changes are refused everywhere; afterwards everyone except admins signs in again.
+
+- **In the file:** sites, users, visitors, appointments and visits, including the password hashes of receptionists and hosts and the visitors' check-in codes. **Not in it:** admin passwords, open invite and reset links, and the settings in Render (keep a copy of `JWT_SECRET`, `MONGODB_URI` and the rest somewhere safe).
+- **Admins** who exist now are never changed or removed. An admin who exists only in the backup comes back without a password and uses "Forgot password".
+- **Keep the files private.** They hold personal data.
+- Limits: 50 MB per file, 300 MB unzipped. Above that, use the commands.
+
+**On the server** (in `server/`, using `MONGODB_URI` from `server/.env`):
+
+- `npm run backup` saves to `server/backups/` (ignored by git) and checks the result. This file includes the admins' password hashes, so it can bring back a lost database on its own. Copy it to another place.
+- `npm run restore -- <file> <new database>` restores into a new, empty database: a name on the same server, or a whole `mongodb://` address. It refuses one that has anything in it. Then put that database name in `MONGODB_URI` and restart.
+
+Before the first restore in the app, deploy this version and restart any local server that uses the same database: older code does not know about the restore lock.
+
 ## Documentation
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)

@@ -10,6 +10,7 @@ import { createInterface } from "readline";
 import { env } from "../config/env";
 import Site from "../models/Site.model";
 import { bootstrapAdmin } from "../services/bootstrap.service";
+import { assertNoRestore } from "../services/backup/state";
 import { TOKEN_TTL } from "../services/userToken.service";
 import { isValidTimeZone } from "../utils/timezone";
 
@@ -34,6 +35,7 @@ async function main() {
 
   try {
     await mongoose.connect(env.MONGODB_URI);
+    await assertNoRestore(mongoose.connection.db);
     console.log(`Database: ${hostOf(env.MONGODB_URI)}`);
     console.log(`Invite links will point to: ${env.APP_URL}`);
     console.log(`Email provider: ${env.EMAIL_PROVIDER}${env.EMAIL_PROVIDER === "console" ? " (the email is only printed here)" : ""}`);

@@ -19,6 +19,7 @@ Visitor Management Pro: pre-registration, front-desk check-in/out, host notifica
 cd server && npm run dev      # API (nodemon + ts-node)
 cd server && npm test         # Vitest + Supertest + mongodb-memory-server
 cd server && npm run seed     # reset local DB with demo site/users/visitors
+cd server && npm run backup    # save MONGODB_URI to server/backups/ (read-only)
 cd client && npm run dev      # web app
 cd client && npm test && npm run lint && npm run build
 cd client && npm run test:e2e              # builds, then Playwright, one test at a time

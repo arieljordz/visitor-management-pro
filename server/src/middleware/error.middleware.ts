@@ -70,7 +70,8 @@ const normalise = (err: any): AppError => {
 const errorHandler = (err: any, req: Request, res: Response, _next: NextFunction): void => {
   const error = normalise(err);
 
-  if (error.statusCode >= 500) {
+  if (error.statusCode === 503) res.setHeader("Retry-After", "30"); // expected, e.g. during a restore
+  else if (error.statusCode >= 500) {
     logger.error("Unhandled error", {
       method: req.method,
       path: req.path, // path only: query strings may carry personal data

@@ -6,6 +6,8 @@ import cookieParser from "cookie-parser";
 import { env } from "./config/env";
 import routes from "./routes";
 import { errorHandler, notFound } from "./middleware/error.middleware";
+import { DATA_VERSION_HEADER, restoreGate } from "./middleware/restore.middleware";
+import { knownVersion } from "./services/backup/state";
 import { createWebRouter, hasWebBuild, rejectMalformedPath, WEB_DIR } from "./middleware/web.middleware";
 
 /** `webDir` is the folder with the built web app; leave it out for the API only. */
@@ -28,9 +30,9 @@ export const createApp = (webDir?: string) => {
       },
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization"],
-      // The CSV export's filename and row count, readable by the client's download helper.
-      exposedHeaders: ["Content-Disposition", "X-Row-Count", "X-Truncated"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Restore-Ticket"],
+      // Readable by the client: the CSV export's filename and row count, and the data version.
+      exposedHeaders: ["Content-Disposition", "X-Row-Count", "X-Truncated", DATA_VERSION_HEADER],
     }),
   );
   app.use(compression());
@@ -38,6 +40,7 @@ export const createApp = (webDir?: string) => {
   app.use(cookieParser());
 
   app.get("/api/health", (_req, res) => {
+    res.setHeader(DATA_VERSION_HEADER, knownVersion());
     res.status(200).json({ ok: true });
   });
 
@@ -50,7 +53,7 @@ export const createApp = (webDir?: string) => {
     });
   }
 
-  app.use("/api", routes);
+  app.use("/api", restoreGate, routes);
 
   // The web app's pages and files. Without a build this server is the API only.
   if (webDir && hasWebBuild(webDir)) app.use(createWebRouter(webDir));

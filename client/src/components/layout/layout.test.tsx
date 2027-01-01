@@ -58,6 +58,7 @@ describe("AppLayout responsive shell", () => {
       "Visitors",
       "Users",
       "Reports",
+      "Backup",
       "Settings",
     ]);
   });

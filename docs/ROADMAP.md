@@ -270,6 +270,20 @@ Same folders, URLs and response formats.
 - Live check without signing in: everything passed except `/%E0%A4%A`, which Render's network answers with a 520 before it reaches the app.
 - Tests: server 263, client 83. Lint: server 0 errors; client 19 errors, all older.
 
+## Phase 13 — Backup and restore
+- [x] Admin page: download a backup; restore one in four steps
+- [x] File checks, database lock, all-or-nothing swap that survives a server stop
+- [x] `npm run backup` and `npm run restore` (into an empty database)
+- [x] Tests: `server/tests/backup.test.ts`, `server/tests/restore.test.ts`, `client/e2e/backup.spec.ts`
+- [ ] Deploy, then download a first backup from the live address
+- [ ] Try `npm run restore` with a real backup into a new, empty database
+
+**Acceptance:** after changing and deleting data, a restore brings back exactly what was in the backup, admins stay signed in, and a refused or failed restore changes nothing.
+
+**Notes (Phase 13, 2027-01-01):**
+- Tested on in-memory databases only, never on the live one.
+- With 180,000 records on a development computer: backup 28 s, restore 75 s, up to about 350 MB of memory. Render's upload limit is not documented, so a large upload there is untested.
+
 ---
 
 ## Later phases (post-MVP, not scheduled)

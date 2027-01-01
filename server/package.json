@@ -16,7 +16,9 @@
     "migrate:sites": "ts-node src/scripts/migrate-sites.ts",
     "create-admin": "ts-node src/scripts/create-admin.ts",
     "sample-data": "ts-node src/scripts/sample-data.ts",
-    "demo-accounts": "ts-node src/scripts/demo-accounts.ts"
+    "demo-accounts": "ts-node src/scripts/demo-accounts.ts",
+    "backup": "ts-node src/scripts/backup.ts",
+    "restore": "ts-node src/scripts/restore.ts"
   },
   "keywords": [],
   "author": "",

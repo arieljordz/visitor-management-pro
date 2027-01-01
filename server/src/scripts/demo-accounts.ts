@@ -12,6 +12,7 @@ import { createInterface } from "readline";
 import { env } from "../config/env";
 import Site from "../models/Site.model";
 import User from "../models/User.model";
+import { assertNoRestore } from "../services/backup/state";
 import type { UserRole } from "../types/user.types";
 
 /** The role name on the login page → the app's role. */
@@ -52,6 +53,7 @@ async function main() {
     }
 
     await mongoose.connect(env.MONGODB_URI);
+    await assertNoRestore(mongoose.connection.db);
     const site = await Site.findOne().sort({ createdAt: 1 });
     if (!site) throw new Error("No site yet. Run create-admin first.");
 

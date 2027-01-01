@@ -12,6 +12,7 @@ import Appointment from "../models/Appointment.model";
 import Site from "../models/Site.model";
 import Visit from "../models/Visit.model";
 import { createVisit } from "../services/visit.service";
+import { assertNoRestore } from "../services/backup/state";
 import { dayRangeInZone } from "../utils/timezone";
 
 export const DEMO_PASSWORD = "Demo12345";
@@ -51,6 +52,7 @@ async function seed() {
   }
 
   await mongoose.connect(env.MONGODB_URI);
+  await assertNoRestore(mongoose.connection.db);
   console.log(`Seeding ${hostOf(env.MONGODB_URI)} ...`);
 
   await Promise.all(

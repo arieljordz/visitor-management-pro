@@ -8,6 +8,7 @@ import { z, type AnyZodObject } from "zod";
 import type { RequestSchemas } from "../middleware/validate.middleware";
 import * as appointments from "../schemas/appointment.schemas";
 import * as auth from "../schemas/auth.schemas";
+import * as backup from "../schemas/backup.schemas";
 import * as sites from "../schemas/site.schemas";
 import * as users from "../schemas/user.schemas";
 import * as visitors from "../schemas/visitor.schemas";
@@ -126,6 +127,17 @@ export const ENDPOINTS: Endpoint[] = [
   // ---------------------------------------------------------------- dashboard
   { method: "get", path: "/dashboard/summary", roles: ALL, summary: "Today's counts and lists",
     notes: "Hosts get their own visitors and requests only." },
+
+  // ---------------------------------------------------------------- backup
+  { method: "get", path: "/backup/status", roles: "admin", summary: "Is a restore running, and how did the last one end" },
+  { method: "post", path: "/backup/download", roles: "admin", summary: "Download a backup", request: backup.downloadBackupSchema, file: "application/gzip",
+    notes: "Asks for the password again. Holds personal data and staff password hashes, but no admin password." },
+  { method: "post", path: "/backup/check", roles: "admin", summary: "Check a backup file without changing anything",
+    notes: "The request body is the file itself (`application/gzip`, up to 50 MB). Returns when it was made and the record counts, now and in the file." },
+  { method: "post", path: "/backup/confirm", roles: "admin", summary: "Confirm a restore with the password", request: backup.confirmRestoreSchema,
+    notes: "Returns a `ticket` for one restore, valid for five minutes." },
+  { method: "post", path: "/backup/restore", roles: "admin", summary: "Replace ALL data with a backup", status: 202,
+    notes: "The request body is the file; the ticket goes in the `X-Restore-Ticket` header. Runs in the background: follow it in `/backup/status`. Until it ends, every change anywhere gets a 503." },
 ];
 
 const DESCRIPTION = `All paths start with \`/api\`.

@@ -7,6 +7,7 @@
 import mongoose from "mongoose";
 import { createInterface } from "readline";
 import { env } from "../config/env";
+import { assertNoRestore } from "../services/backup/state";
 import { addSampleData, removeSampleData, SAMPLE_DOMAIN } from "../services/sampleData.service";
 
 const hostOf = (uri: string) => uri.replace(/^mongodb(\+srv)?:\/\/([^@/]*@)?/, "").split(/[/?]/)[0];
@@ -24,6 +25,7 @@ async function main() {
   const remove = process.argv.includes("--remove");
   try {
     await mongoose.connect(env.MONGODB_URI);
+    await assertNoRestore(mongoose.connection.db);
     const target = `${hostOf(env.MONGODB_URI)} (database "${mongoose.connection.name}")`;
     const ok = await confirm(
       remove

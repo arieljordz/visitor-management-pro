@@ -8,6 +8,7 @@ import appointmentRoutes from "./appointment.routes";
 import siteRoutes from "./site.routes";
 import visitRoutes from "./visit.routes";
 import dashboardRoutes from "./dashboard.routes";
+import backupRoutes from "./backup.routes";
 
 const router = Router();
 
@@ -18,5 +19,6 @@ router.use("/appointments", appointmentRoutes);
 router.use("/sites", siteRoutes);
 router.use("/visits", visitRoutes);
 router.use("/dashboard", dashboardRoutes);
+router.use("/backup", backupRoutes);
 
 export default router;

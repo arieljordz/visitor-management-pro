@@ -6,6 +6,7 @@ import app from "../src/app";
 import { buildOpenApiDocument, ENDPOINTS } from "../src/docs/openapi";
 import appointments from "../src/routes/appointment.routes";
 import auth from "../src/routes/auth.routes";
+import backup from "../src/routes/backup.routes";
 import dashboard from "../src/routes/dashboard.routes";
 import sites from "../src/routes/site.routes";
 import users from "../src/routes/user.routes";
@@ -13,7 +14,7 @@ import visitors from "../src/routes/visitor.routes";
 import visits from "../src/routes/visit.routes";
 import routes from "../src/routes";
 
-const mounted: Record<string, Router> = { appointments, auth, dashboard, sites, users, visitors, visits };
+const mounted: Record<string, Router> = { appointments, auth, backup, dashboard, sites, users, visitors, visits };
 
 type Layer = { route?: { path: string; methods: Record<string, boolean> } };
 const realRoutes = Object.entries(mounted).flatMap(([prefix, router]) =>

@@ -2,6 +2,7 @@
 // The only HTTP client in the app. Adds the base URL and Bearer token, unwraps
 // { success, data, meta }, retries once after refreshing on 401, and throws ApiError.
 // GETs wait for a sleeping or unreachable server (lib/serverStatus.ts); nothing else is sent again.
+import { noteDataVersion } from "./dataVersion";
 import { fetchWhenAwake } from "./serverStatus";
 
 // Production builds default to the same origin (the API serves the web app), so a missing
@@ -82,7 +83,9 @@ type Query = Record<string, string | number | boolean | undefined | null>;
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Sent as JSON; a Blob (a backup file) is sent as it is. */
   body?: unknown;
+  headers?: Record<string, string>;
   query?: Query;
   /** Skip the 401 → refresh → retry step (used by the auth endpoints themselves). */
   skipRefresh?: boolean;
@@ -110,17 +113,20 @@ const buildUrl = (path: string, query?: Query) => {
   return qs ? `${url}?${qs}` : url;
 };
 
-const sendOnce = (path: string, options: RequestOptions) => {
-  const headers: Record<string, string> = {};
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+const sendOnce = async (path: string, options: RequestOptions) => {
+  const headers: Record<string, string> = { ...options.headers };
+  const isFile = options.body instanceof Blob;
+  if (options.body !== undefined) headers["Content-Type"] = isFile ? "application/gzip" : "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  return fetch(buildUrl(path, options.query), {
+  const res = await fetch(buildUrl(path, options.query), {
     method: options.method ?? "GET",
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: isFile ? (options.body as Blob) : options.body !== undefined ? JSON.stringify(options.body) : undefined,
     credentials: "include",
     signal: options.signal,
   });
+  noteDataVersion(res.headers.get("X-Data-Version"));
+  return res;
 };
 
 const send = (path: string, options: RequestOptions) =>
@@ -196,15 +202,23 @@ export interface Download {
  * A file from the API (e.g. a CSV export). A plain link can't carry the Bearer token,
  * so the file is fetched here and handed back as a Blob to save.
  */
-export async function download(path: string, query?: Query, fallbackName = "download"): Promise<Download> {
-  const res = await sendWithRefresh(path, { query, failFast: true });
+export const download = (path: string, query?: Query, fallbackName = "download"): Promise<Download> =>
+  requestFile(path, { query, failFast: true }, fallbackName);
+
+/** Like `download`, for any request that answers with a file. */
+export async function requestFile(path: string, options: RequestOptions, fallbackName: string): Promise<Download> {
+  const res = await sendWithRefresh(path, options);
   if (!res.ok) {
     const body = await parse<unknown>(res);
     throw new ApiError(body.message || `Download failed (${res.status})`, res.status, body.errors);
   }
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? fallbackName;
-  return { blob: await res.blob(), filename, headers: res.headers };
+  const blob = await res.blob().catch(() => {
+    // The connection broke halfway: part of a file must not be saved as if it were whole.
+    throw new ApiError("The download was interrupted, so no file was saved. Try again.", 0);
+  });
+  return { blob, filename, headers: res.headers };
 }
 
 /** Hands a Blob to the browser as a file download. */

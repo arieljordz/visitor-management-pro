@@ -3,6 +3,7 @@
 import {
   CalendarDays,
   Contact,
+  DatabaseBackup,
   FileText,
   LayoutDashboard,
   ScanLine,
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "visitors", label: "Visitors", icon: Contact, path: "/visitors" },
   { id: "users", label: "Users", icon: Users, path: "/users" },
   { id: "reports", label: "Reports", icon: FileText, path: "/reports" },
+  { id: "backup", label: "Backup", icon: DatabaseBackup, path: "/backup" },
   { id: "settings", label: "Settings", icon: Settings, path: "/settings" },
 ];
 

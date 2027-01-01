@@ -9,11 +9,12 @@ const PAGES: Record<string, string> = {
   Visitors: "/visitors",
   Users: "/users",
   Reports: "/reports",
+  Backup: "/backup",
   Settings: "/settings",
 };
 const ALLOWED: Record<Role, string[]> = {
   admin: Object.keys(PAGES),
-  receptionist: Object.keys(PAGES).filter((name) => name !== "Users"),
+  receptionist: Object.keys(PAGES).filter((name) => name !== "Users" && name !== "Backup"),
   host: ["Dashboard", "Appointments", "Settings"],
 };
 
