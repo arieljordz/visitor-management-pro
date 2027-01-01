@@ -1,6 +1,8 @@
 // lib/api.ts
 // The only HTTP client in the app. Adds the base URL and Bearer token, unwraps
 // { success, data, meta }, retries once after refreshing on 401, and throws ApiError.
+// GETs wait for a sleeping or unreachable server (lib/serverStatus.ts); nothing else is sent again.
+import { fetchWhenAwake } from "./serverStatus";
 
 // Production builds default to the same origin (the API serves the web app), so a missing
 // variable can never point a deployed app at localhost.
@@ -85,6 +87,8 @@ export interface RequestOptions {
   /** Skip the 401 → refresh → retry step (used by the auth endpoints themselves). */
   skipRefresh?: boolean;
   signal?: AbortSignal;
+  /** Fail at once instead of waiting for the server (a GET that is a one-off action, such as a download). */
+  failFast?: boolean;
 }
 
 interface Envelope<T> {
@@ -106,7 +110,7 @@ const buildUrl = (path: string, query?: Query) => {
   return qs ? `${url}?${qs}` : url;
 };
 
-const send = (path: string, options: RequestOptions) => {
+const sendOnce = (path: string, options: RequestOptions) => {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -118,6 +122,11 @@ const send = (path: string, options: RequestOptions) => {
     signal: options.signal,
   });
 };
+
+const send = (path: string, options: RequestOptions) =>
+  (options.method ?? "GET") === "GET" && !options.failFast
+    ? fetchWhenAwake(() => sendOnce(path, options), options.signal)
+    : sendOnce(path, options);
 
 const parse = async <T>(res: Response): Promise<Envelope<T>> => {
   const text = await res.text();
@@ -188,7 +197,7 @@ export interface Download {
  * so the file is fetched here and handed back as a Blob to save.
  */
 export async function download(path: string, query?: Query, fallbackName = "download"): Promise<Download> {
-  const res = await sendWithRefresh(path, { query });
+  const res = await sendWithRefresh(path, { query, failFast: true });
   if (!res.ok) {
     const body = await parse<unknown>(res);
     throw new ApiError(body.message || `Download failed (${res.status})`, res.status, body.errors);

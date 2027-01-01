@@ -109,9 +109,9 @@ describe("api client", () => {
     expect(err.errors).toEqual([{ field: "body.email", message: "Invalid" }]);
   });
 
-  it("turns a network failure into a friendly ApiError", async () => {
+  it("turns a network failure of a change into a friendly ApiError", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await expect(api.get("/visitors")).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/reach the server/) });
+    await expect(api.post("/visitors", {})).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/reach the server/) });
   });
 });
 

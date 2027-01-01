@@ -35,7 +35,11 @@ export const authService = {
 
   /** Restores the session on load from the httpOnly refresh cookie (the token lives in memory). */
   async initialize(): Promise<User | null> {
-    if (!getAccessToken() && !(await refreshAccessToken())) return null;
+    if (!getAccessToken()) {
+      // The refresh is a POST, so it is sent only once. Wait for the server with a GET first.
+      await api.get("/health", undefined, noRefresh).catch(() => undefined);
+      if (!(await refreshAccessToken())) return null;
+    }
     try {
       return await this.getCurrentUser();
     } catch {

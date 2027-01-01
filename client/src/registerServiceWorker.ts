@@ -7,11 +7,11 @@ const UPDATE_CHECK_MS = 60 * 60 * 1000;
 export const registerServiceWorker = () => {
   const update = registerSW({
     onNeedRefresh: () =>
-      toast.info("A new version is available", {
+      toast.info("A new version is ready", {
         id: "app-update",
         description: "Save your work first: the page reloads.",
         duration: Infinity,
-        action: { label: "Update", onClick: () => void update() },
+        action: { label: "Reload", onClick: () => void update() },
       }),
     // The front desk keeps the app open for days, so look for new versions while it runs.
     onRegisteredSW: (_url, registration) => {

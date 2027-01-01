@@ -239,7 +239,8 @@ Same folders, URLs and response formats.
 ## Phase 11 — Installable app (PWA)
 - [x] Web app manifest and icons (192, 512, maskable, Apple)
 - [x] Service worker for the app's own files; nothing from `/api` is cached
-- [x] "Update" toast after a deploy instead of an automatic reload
+- [x] "A new version is ready" toast (Reload) after a deploy instead of an automatic reload
+- [x] "Server is waking up" notice with automatic retries (added 2027-01-01)
 - [x] "Install app" button in the header and on the signed-out pages (first in the account menu, moved 2026-12-31), with instructions on iPhone and iPad
 - [ ] Install from the production address on a computer and a phone
 
